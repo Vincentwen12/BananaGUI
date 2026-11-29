@@ -17,6 +17,16 @@ A multi-provider AI agent for the terminal, with a local GUI. It can read and wr
 
 Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://github.com/Vincentwen12/BananaGUI/issues>
 
+## Highlights
+
+- **Multi-model**: OpenAI / Anthropic / DeepSeek / Moonshot / Qwen / Gemini / OpenRouter / Ollama, with live official model lists
+- **Official search**: native provider search first, Brave / Tavily fallback
+- **Terminal + GUI**: one agent core, browser build and Electron desktop build
+- **Built into the GUI**: terminal (CMD / PowerShell / WSL / Git Bash), browser, file preview, image/audio/video, message queue, attachments
+- **Agent control**: browser automation, app tab/model/queue control, Windows desktop mouse/keyboard/window actions
+- **Security**: tiered permissions, sensitive-action confirmation, isolated browser profile, screenshot quota, control audit page
+- **Local-first**: server binds 127.0.0.1; config and sessions stay on your machine
+
 ## 30-second overview
 
 > GUI / Review are real screenshots from a running `banana --ui`; CLI is schematic.
@@ -38,7 +48,7 @@ Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://gith
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.12.1 · terminal + GUI
+          BananaCLI v0.12.2 · terminal + GUI
 ```
 
 - **No frontend framework**: the CLI uses Node built-ins only; runtime dependencies are `ws`, `@lydell/node-pty` (prebuilt native module), and `playwright-core` (reuses a system browser for automation, no bundled Chromium).

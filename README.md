@@ -15,6 +15,16 @@
 
 仓库：<https://github.com/Vincentwen12/BananaGUI> · 问题反馈：<https://github.com/Vincentwen12/BananaGUI/issues>
 
+## 核心功能
+
+- **多模型**：OpenAI / Anthropic / DeepSeek / Moonshot / Qwen / Gemini / OpenRouter / Ollama，动态读取官方模型列表
+- **官方搜索**：各家 native 搜索优先，Brave / Tavily 降级
+- **终端 + 图形界面**：同一套 agent 内核，浏览版和 Electron 桌面版
+- **GUI 内置**：终端（CMD / PowerShell / WSL / Git Bash）、浏览器、文件预览、图片/音频/视频、消息队列、附件
+- **Agent 控制**：浏览器自动化、应用页签/模型/队列控制、Windows 桌面鼠标键盘与窗口操作
+- **安全**：分级权限、敏感操作确认、独立浏览器 profile、截图配额、控制审计页
+- **本地优先**：服务只监听 127.0.0.1，配置和会话保存在本机
+
 ## 30 秒看懂
 
 > GUI / Review 为真实运行截图；CLI 为示意图。
@@ -36,7 +46,7 @@
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.12.1 · 终端 + 图形界面
+          BananaCLI v0.12.2 · 终端 + 图形界面
 ```
 
 - **无前端框架依赖**：CLI 只用 Node 内置模块；运行时依赖 `ws`（GUI/终端 WebSocket）、`@lydell/node-pty`（预编译原生模块）和 `playwright-core`（复用系统浏览器做自动化，不下载 Chromium）。
