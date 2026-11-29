@@ -147,7 +147,7 @@ pre {
 }
 
 .md > * + * {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .md h1,
@@ -156,7 +156,7 @@ pre {
 .md h4 {
   font-weight: 650;
   line-height: 1.35;
-  margin-top: 18px;
+  margin-top: 14px;
 }
 
 .md h1 {

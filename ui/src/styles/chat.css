@@ -1,4 +1,64 @@
 /* ---------- Messages ---------- */
+.run-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(var(--chat-width), 100%);
+  margin: 0 auto;
+  padding: 8px 24px 0;
+  flex: none;
+}
+
+.run-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex: none;
+}
+
+.run-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.run-title {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.run-detail {
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.run-sub {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 45%;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  flex: none;
+}
+
+.run-progress-text {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .thread {
   flex: 1;
   min-height: 0;
@@ -8,16 +68,16 @@
 .thread-inner {
   width: min(var(--chat-width), 100%);
   margin: 0 auto;
-  padding: 26px 28px 36px;
+  padding: 22px 24px 30px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
 
 .msg {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   animation: msg-in var(--duration) var(--ease-out);
 }
@@ -34,8 +94,8 @@
 }
 
 .msg.user .bubble {
-  max-width: min(86%, 640px);
-  padding: 10px 14px;
+  max-width: min(84%, 620px);
+  padding: 9px 12px;
   border-radius: var(--radius-xl);
   background: var(--panel-2);
   font-size: var(--text-md);
@@ -104,7 +164,7 @@
 /* ---------- Reasoning ---------- */
 .reason {
   border-left: 2px solid var(--line);
-  margin: 4px 0 12px;
+  margin: 4px 0 8px;
 }
 
 .reason-head {
@@ -225,7 +285,7 @@
 
 /* ---------- Tool calls ---------- */
 .tools {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   overflow: hidden;

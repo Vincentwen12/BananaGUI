@@ -105,7 +105,7 @@ function readNumber(key: string, fallback: number): number {
 export function createAppState() {
   const [themeMode, setThemeModeSignal] = createSignal<ThemeMode>(readTheme());
   const [lang, setLangSignal] = createSignal<Lang>(readLang());
-  const [fontSize, setFontSizeSignal] = createSignal(readNumber('banana-font-size', 14));
+  const [fontSize, setFontSizeSignal] = createSignal(readNumber('banana-font-size', 15));
   const [focusTick, setFocusTick] = createSignal(0);
   const [scrollTick, setScrollTick] = createSignal(0);
 
