@@ -32,6 +32,11 @@ export interface Permissions {
   shell: Permission;
   write: Permission;
   network: Permission;
+  browser: Permission;
+  app: Permission;
+  desktop: Permission;
+  clipboard: Permission;
+  control: Permission;
 }
 
 export type SearchProvider = 'auto' | 'tavily' | 'brave' | 'free';
@@ -277,7 +282,7 @@ function defaultConfig(workspace: string): AppConfig {
   return {
     current: detectProvider(providers),
     providers,
-    permissions: { shell: 'ask', write: 'ask', network: 'allow' },
+    permissions: { shell: 'ask', write: 'ask', network: 'allow', browser: 'allow', app: 'allow', desktop: 'ask', clipboard: 'deny', control: 'ask' },
     sessionDir: defaultSessionDir(),
     workspace,
     systemPrompt: defaultSystemPrompt(workspace),

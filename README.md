@@ -36,10 +36,10 @@
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.11.1 · 终端 + 图形界面
+          BananaCLI v0.12.0 · 终端 + 图形界面
 ```
 
-- **无前端框架依赖**：CLI 只用 Node 内置模块；运行时依赖 `ws`（GUI/终端 WebSocket）和 `@lydell/node-pty`（预编译原生模块）。
+- **无前端框架依赖**：CLI 只用 Node 内置模块；运行时依赖 `ws`（GUI/终端 WebSocket）、`@lydell/node-pty`（预编译原生模块）和 `playwright-core`（复用系统浏览器做自动化，不下载 Chromium）。
 - **手写 agent 循环**：tool-calling、工具注册、权限控制、上下文压缩都在仓库里，可读可改。
 - **多 provider**：OpenAI 兼容协议（DeepSeek / Moonshot / Qwen / Gemini / OpenRouter / Ollama …）和 Anthropic 原生协议，SSE 流式输出。
 - **会话持久化**：每轮自动落盘到 `~/.banana/sessions/`，支持 `/list` `/use` 切换。

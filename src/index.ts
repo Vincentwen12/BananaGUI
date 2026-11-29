@@ -157,7 +157,7 @@ async function resolve(argv: string[]): Promise<Resolved> {
     await saveConfig(config);
   }
   // --yolo 只影响本次运行，不能写进全局权限配置。
-  if (values.yolo) config.permissions = { shell: 'allow', write: 'allow', network: 'allow' };
+  if (values.yolo) config.permissions = { shell: 'allow', write: 'allow', network: 'allow', browser: 'allow', app: 'allow', desktop: 'allow', clipboard: 'allow', control: 'allow' };
 
   const store = new SessionStore(config.sessionDir);
   await store.ensure();

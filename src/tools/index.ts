@@ -7,6 +7,9 @@ import { uiAuditTool } from './ui.ts';
 import type { PermissionMap, PermissionMode } from './types.ts';
 import { type ApprovalKind, type Tool, type ToolContext, type ToolResult, fail } from './types.ts';
 import { webSearchTool, webFetchTool } from './web.ts';
+import { browserTools } from './browser.ts';
+import { appTools } from './app.ts';
+import { desktopTools } from './desktop.ts';
 
 export * from './types.ts';
 
@@ -15,6 +18,9 @@ export const allTools: Tool[] = [
   shellTool,
   webSearchTool,
   webFetchTool,
+  ...browserTools,
+  ...appTools,
+  ...desktopTools,
   ...todoTools,
   ...memoryTools,
   uiAuditTool,
@@ -37,6 +43,11 @@ const PERMISSION_BY_APPROVAL: Record<ApprovalKind, keyof PermissionMap | undefin
   write: 'write',
   shell: 'shell',
   network: 'network',
+  browser: 'browser',
+  app: 'app',
+  desktop: 'desktop',
+  clipboard: 'clipboard',
+  control: 'control',
 };
 
 export function permissionFor(permissions: PermissionMap, tool: Tool): PermissionMode {

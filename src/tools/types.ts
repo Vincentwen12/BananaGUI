@@ -1,8 +1,8 @@
 import type { JsonSchema } from '../providers/types.ts';
 import type { SearchConfig } from '../config/config.ts';
 
-export type ApprovalKind = 'never' | 'write' | 'shell' | 'network';
-export type PermissionKey = 'shell' | 'write' | 'network';
+export type ApprovalKind = 'never' | 'write' | 'shell' | 'network' | 'browser' | 'app' | 'desktop' | 'clipboard' | 'control';
+export type PermissionKey = 'shell' | 'write' | 'network' | 'browser' | 'app' | 'desktop' | 'clipboard' | 'control';
 export type PermissionMode = 'ask' | 'allow' | 'deny';
 export type PermissionMap = Partial<Record<PermissionKey, PermissionMode>>;
 
@@ -58,6 +58,8 @@ export interface ToolContext {
   search?: SearchConfig;
   /** 当前 provider 的官方联网搜索参数（含 Key，仅在本轮内存里使用）。 */
   nativeSearch?: NativeSearchConfig;
+  /** GUI 应用控制（由服务端注入）；CLI 下不存在。 */
+  appControl?: (action: string, input: Record<string, unknown>) => Promise<string>;
 }
 
 export interface NativeSearchConfig {

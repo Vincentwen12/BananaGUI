@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { Icon } from './Icon';
 import type { AppState, DockTab } from '../state/app';
 import { api } from '../lib/api';
@@ -156,11 +156,35 @@ function FileNode(props: { app: AppState; item: { name: string; path: string; ty
   );
 }
 
+function embedUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.replace(/^www\./, '');
+    if (host === 'bilibili.com' || host.endsWith('.bilibili.com')) {
+      const bv = /\/video\/(BV[0-9A-Za-z]+)/.exec(parsed.pathname);
+      if (bv) return `https://player.bilibili.com/player.html?bvid=${bv[1]}&autoplay=0&high_quality=1`;
+      const av = /\/video\/av(\d+)/i.exec(parsed.pathname);
+      if (av) return `https://player.bilibili.com/player.html?aid=${av[1]}&autoplay=0&high_quality=1`;
+    }
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1);
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+    if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      const id = parsed.searchParams.get('v');
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 function BrowserDock() {
   let frame: HTMLIFrameElement | undefined;
   let webhost: HTMLDivElement | undefined;
   let webview: HTMLElement & { src?: string; reload?: () => void } | undefined;
-  const isElectron = /Electron/i.test(navigator.userAgent);
+  const isElectron = Boolean((window as unknown as { bananaDesktop?: { isDesktop?: boolean } }).bananaDesktop?.isDesktop);
   const saved = (() => {
     try {
       return localStorage.getItem('banana-browser-url') ?? 'http://localhost:3000';
@@ -194,7 +218,11 @@ function BrowserDock() {
   const proxySrc = (target: string) =>
     `/api/browser?light=${light() ? '1' : '0'}&url=${encodeURIComponent(target)}`;
 
-  const frameSrc = () => (compat() ? proxySrc(url()) : url());
+  const frameSrc = () => {
+    const embed = embedUrl(url());
+    if (embed) return embed;
+    return compat() ? proxySrc(url()) : url();
+  };
 
   const setLightMode = (value: boolean) => {
     setLight(value);
@@ -237,7 +265,10 @@ function BrowserDock() {
       if (webview.getAttribute('src') !== next) webview.setAttribute('src', next);
       return;
     }
-    if (frame) frame.src = compat() ? proxySrc(next) : next;
+    if (frame) {
+      const embed = embedUrl(next);
+      frame.src = embed ?? (compat() ? proxySrc(next) : next);
+    }
   };
 
   const go = () => {
@@ -384,11 +415,13 @@ function BrowserDock() {
         <button
           type="button"
           class="browser-btn"
-          title="在外部浏览器打开"
-          aria-label="在外部浏览器打开"
-          onClick={() => window.open(url(), '_blank', 'noopener')}
+          title="打开独立浏览器窗口"
+          aria-label="打开独立浏览器窗口"
+          onClick={() => {
+            void api.browserOpen(url()).catch(() => window.open(url(), '_blank', 'noopener'));
+          }}
         >
-          <Icon name="external" />
+          窗口
         </button>
       </div>
       <Show
@@ -399,6 +432,8 @@ function BrowserDock() {
             class="browser-frame"
             title="内置浏览器"
             src={frameSrc()}
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            referrerpolicy="no-referrer"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
           />
         }
@@ -408,7 +443,7 @@ function BrowserDock() {
       <div class="browser-hint">
         {isElectron
           ? '桌面模式使用原生网页视图，支持视频、登录和完整脚本。'
-          : '网页模式受浏览器安全限制；视频站点建议在桌面版或系统浏览器打开。'}
+          : '网页模式内嵌页有安全限制；点「窗口」打开独立浏览器窗口，可获得完整浏览体验。'}
       </div>
     </div>
   );
@@ -611,13 +646,46 @@ function InfoDock(props: { app: AppState }) {
   );
 }
 
-const TABS: Array<{ id: DockTab; key: 'terminal' | 'browser' | 'files' | 'tasks' | 'verify' | 'info' }> = [
+function ControlDock(props: { app: AppState }) {
+  const calls = createMemo(() =>
+    props.app.state.messages
+      .flatMap((message) => message.toolCalls ?? [])
+      .slice(-80)
+      .reverse(),
+  );
+  return (
+    <div class="dock-list">
+      <div class="audit-head">
+        <span>最近工具操作 · {calls().length}</span>
+        <span class="spacer" />
+        <span class="audit-hint">桌面 / 浏览器 / 应用控制均记录在这里</span>
+      </div>
+      <Show when={calls().length} fallback={<div class="empty-dock">还没有工具操作</div>}>
+        <For each={calls()}>
+          {(call) => (
+            <div class={`audit-item ${call.status ?? ''}`}>
+              <span class={`audit-dot ${call.status ?? ''}`} />
+              <div class="audit-copy">
+                <div class="audit-name">{call.name}</div>
+                <div class="audit-summary">{call.summary || JSON.stringify(call.input ?? {}).slice(0, 200)}</div>
+              </div>
+              <span class="audit-time">{call.durationMs ? formatDuration(call.durationMs) : ''}</span>
+            </div>
+          )}
+        </For>
+      </Show>
+    </div>
+  );
+}
+
+const TABS: Array<{ id: DockTab; key: 'terminal' | 'browser' | 'files' | 'tasks' | 'verify' | 'info' | 'control' }> = [
   { id: 'terminal', key: 'terminal' },
   { id: 'browser', key: 'browser' },
   { id: 'files', key: 'files' },
   { id: 'tasks', key: 'tasks' },
   { id: 'verify', key: 'verify' },
   { id: 'info', key: 'info' },
+  { id: 'control', key: 'control' },
 ];
 
 const SHELLS = [
@@ -725,6 +793,9 @@ export function Dock(props: { app: AppState }) {
           </Show>
           <Show when={state.dockTab === 'info'}>
             <InfoDock app={props.app} />
+          </Show>
+          <Show when={state.dockTab === 'control'}>
+            <ControlDock app={props.app} />
           </Show>
         </div>
       </aside>

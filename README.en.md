@@ -38,10 +38,10 @@ Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://gith
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.11.1 · terminal + GUI
+          BananaCLI v0.12.0 · terminal + GUI
 ```
 
-- **No frontend framework**: the CLI uses Node built-ins only; runtime dependencies are `ws` and `@lydell/node-pty` (prebuilt native module).
+- **No frontend framework**: the CLI uses Node built-ins only; runtime dependencies are `ws`, `@lydell/node-pty` (prebuilt native module), and `playwright-core` (reuses a system browser for automation, no bundled Chromium).
 - **Hand-written agent loop**: tool calling, tool registry, permissions, and context compaction live in this repository.
 - **Multi-provider**: OpenAI-compatible APIs (DeepSeek / Moonshot / Qwen / Gemini / OpenRouter / Ollama …) and native Anthropic, with SSE streaming.
 - **Persistent sessions**: every turn is saved under `~/.banana/sessions/`; use `/list` and `/use` to switch.
@@ -64,7 +64,7 @@ npm install -g @vincentbanana/banana-gui && banana-gui   # or install the standa
 
 The GUI shares the same core (agent loop, tools, permissions, slash commands) and the same `~/.banana/config.json`. The interface supports Chinese and English via Settings → Appearance.
 
-It includes session management and export (Markdown / JSON), a `/` command palette, `@` file completion, a workspace file panel, tool output details, Plan/Build switching, a task dock, three theme modes, API key and search settings, an embedded terminal, a built-in browser, a server-side message queue, file attachments, and image / audio / video preview.
+It includes session management and export (Markdown / JSON), a `/` command palette, `@` file completion, a workspace file panel, tool output details, Plan/Build switching, a task dock, three theme modes, API key and search settings, an embedded terminal, a built-in browser, agent browser/desktop control, a server-side message queue, file attachments, and image / audio / video preview.
 
 The desktop build uses a native webview, so web video and site logins work:
 

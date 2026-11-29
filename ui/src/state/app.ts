@@ -16,7 +16,7 @@ import { buildTimeline, groupSessions, toolSummary } from '../lib/format';
 import { dictionaries, type Lang } from '../lib/i18n';
 import { hasSeenGuide } from '../lib/guide';
 
-export type DockTab = 'terminal' | 'browser' | 'files' | 'tasks' | 'verify' | 'info';
+export type DockTab = 'terminal' | 'browser' | 'files' | 'tasks' | 'verify' | 'info' | 'control';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface UiImage {
@@ -651,6 +651,19 @@ export function createAppState() {
         break;
       case 'sessions':
         if (Array.isArray(event.sessions)) setState('sessions', event.sessions as SessionSummary[]);
+        break;
+      case 'ui':
+        if (event.action === 'open') {
+          const tab = String(event.tab ?? '');
+          if (tab === 'settings') setState('settingsOpen', true);
+          else if (tab === 'plugins') setState('pluginsOpen', true);
+          else if (tab === 'guide') setState('guideOpen', true);
+          else if (['terminal', 'browser', 'files', 'tasks', 'verify', 'info'].includes(tab)) {
+            setDock(tab as DockTab);
+          }
+        } else if (event.action === 'refresh') {
+          void refresh();
+        }
         break;
       case 'queue':
         if (Array.isArray(event.queue)) {

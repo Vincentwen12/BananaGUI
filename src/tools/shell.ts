@@ -84,6 +84,7 @@ export const shellTool: Tool = {
       let displayed = 0;
       let timedOut = false;
       let settled = false;
+      let abortTimer: NodeJS.Timeout | undefined;
 
       const emitDisplay = (text: string, stream: 'stdout' | 'stderr'): void => {
         if (!ctx.onOutput || displayed >= MAX_DISPLAY_CHARS) return;
@@ -115,6 +116,15 @@ export const shellTool: Tool = {
       const onAbort = (): void => {
         timedOut = true;
         terminateTree(child);
+        // 某些 Windows 子进程树无法立即杀掉，兜底释放回合。
+        abortTimer = setTimeout(() => {
+          finish(
+            fail(
+              [`$ ${command}`, '命令已中断' + (stdout ? `\n--- stdout ---\n${stdout.slice(0, 4000)}` : '')].join('\n'),
+              `shell: 已中断`,
+            ),
+          );
+        }, 1500);
       };
       ctx.signal.addEventListener('abort', onAbort, { once: true });
 
@@ -122,6 +132,7 @@ export const shellTool: Tool = {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (abortTimer) clearTimeout(abortTimer);
         ctx.signal.removeEventListener('abort', onAbort);
         resolvePromise(result);
       };

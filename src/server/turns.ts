@@ -242,6 +242,12 @@ export async function runGuiTurn(
     state.config.agentDoc ? `## 项目规则（AGENT.md）\n${state.config.agentDoc}` : '',
     formatPreferences(state.config.preferences),
     planPrompt(state.session),
+    [
+      '## 工具使用规则',
+      '- 已用 desktop_launch 启动应用后，不要再用 shell 重复启动；用 desktop_windows 查找 pid。',
+      '- 桌面操作前先 desktop_windows，必要时用 desktop_ui 读取控件；点击/输入后先截图核对。',
+      '- 浏览器操作优先用 browser_* 工具；需要用户登录时调用 browser_show。',
+    ].join('\n'),
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -290,6 +296,49 @@ export async function runGuiTurn(
             return undefined;
           }
         })(),
+        appControl: async (action, input) => {
+          if (action === 'state') {
+            return JSON.stringify({
+              sessionId: state.session.id,
+              title: state.session.title,
+              workspace: state.config.workspace,
+              provider: state.config.current,
+              model: state.config.providers[state.config.current]?.model ?? '',
+              running: Boolean(state.activeTurn),
+              queue: state.queue.map((item) => ({ id: item.id, input: item.input })),
+            });
+          }
+          if (action === 'open') {
+            const tab = String(input['tab'] ?? '');
+            const allowed = ['terminal', 'browser', 'files', 'tasks', 'verify', 'info', 'settings', 'plugins', 'guide'];
+            if (!allowed.includes(tab)) throw new Error(`不支持的页签：${tab}`);
+            host.broadcast({ type: 'ui', action: 'open', tab });
+            return `已打开 ${tab}`;
+          }
+          if (action === 'switch_model') {
+            const provider = String(input['provider'] ?? '');
+            const model = String(input['model'] ?? '');
+            if (!state.config.providers[provider]) throw new Error(`没有 provider：${provider}`);
+            if (!model) throw new Error('model 不能为空。');
+            await state.saveSettings({ current: provider, provider: { name: provider, model } });
+            host.broadcast({ type: 'ui', action: 'refresh' });
+            return `已切换到 ${provider} / ${model}`;
+          }
+          if (action === 'new_session') {
+            if (state.activeTurn) throw new Error('当前回合还在运行，不能新建会话。');
+            const session = await state.createSession();
+            host.broadcast({ type: 'ui', action: 'refresh' });
+            return `已新建会话 ${session.id}`;
+          }
+          if (action === 'enqueue_message' || action === 'send_message') {
+            const text = String(input['text'] ?? '').trim();
+            if (!text) throw new Error('text 不能为空。');
+            const item = state.enqueueTurn({ input: text, mode: 'build' });
+            host.broadcast({ type: 'queue', queue: state.queue });
+            return `已加入队列：${item.id}`;
+          }
+          throw new Error(`未知应用操作：${action}`);
+        },
         budget: state.config.budget,
         uiGuard: state.config.uiGuard,
         reasoning: state.reasoning(),

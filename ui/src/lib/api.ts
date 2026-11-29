@@ -160,6 +160,7 @@ const post = <T>(path: string, body: unknown = {}) =>
 export const api = {
   bootstrap: () => request<Bootstrap>('/api/bootstrap'),
   models: (refresh = false) => request<ModelCatalog>(`/api/models${refresh ? '?refresh=1' : ''}`),
+  browserOpen: (url: string) => post<{ ok: boolean }>('/api/browser/open', { url }),
   health: () => request<{ ok: boolean; version: string }>('/api/health'),
   sessions: () => request<{ sessions: SessionSummary[]; session: Session }>('/api/sessions'),
   session: (id: string) => request<{ session: Session }>(`/api/sessions/${encodeURIComponent(id)}`),

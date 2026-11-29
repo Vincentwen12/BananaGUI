@@ -15,6 +15,7 @@ import { reviewSession } from '../agent/review.ts';
 import { runVerification } from '../session/verify.ts';
 import { canAdvance, nextPhase, planPhases } from '../session/phases.ts';
 import { allTools, type Tool } from '../tools/index.ts';
+import { closeAutomationBrowser } from '../tools/browser.ts';
 import { loadPluginTools } from '../tools/plugins.ts';
 import { version } from '../cli/ui.ts';
 import { GuiState } from './state.ts';
@@ -526,6 +527,77 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
       sendJson(response, 200, { providers, fetchedAt: new Date().toISOString() });
       return;
     }
+    if (method === 'POST' && path === '/api/browser/open') {
+      const body = (await readJson(request)) as { url?: string };
+      let parsed: URL;
+      try {
+        parsed = new URL(String(body.url ?? ''));
+      } catch {
+        throw new HttpError(400, '无效的网址。');
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new HttpError(400, '只支持 http/https。');
+      }
+      const profile = join(bananaHome(), 'browser-profile');
+      const isWin = process.platform === 'win32';
+      let command: string;
+      let args: string[];
+      if (isWin) {
+        const edges = [
+          process.env['EDGE_PATH'],
+          'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+          'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        ].filter((item): item is string => Boolean(item));
+        const edge = edges.find((item) => existsSync(item));
+        if (!edge) throw new HttpError(400, '找不到 Edge，请手动打开链接。');
+        command = edge;
+        args = [`--app=${parsed.href}`, '--window-size=1200,820', `--user-data-dir=${profile}`];
+      } else if (process.platform === 'darwin') {
+        command = 'open';
+        args = [parsed.href];
+      } else {
+        command = 'xdg-open';
+        args = [parsed.href];
+      }
+      const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+      child.unref();
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+    if (method === 'GET' && path === '/api/browser/image') {
+      const target = url.searchParams.get('url') ?? '';
+      let parsed: URL;
+      try {
+        parsed = new URL(target);
+      } catch {
+        throw new HttpError(400, '无效的图片地址。');
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new HttpError(400, '只支持 http/https。');
+      }
+      let upstream: Response;
+      try {
+        upstream = await fetch(parsed.href, {
+          redirect: 'follow',
+          headers: { 'user-agent': 'Mozilla/5.0 BananaGUI' },
+          signal: AbortSignal.timeout(20_000),
+        });
+      } catch (error) {
+        throw new HttpError(502, `图片加载失败：${(error as Error).message}`);
+      }
+      if (!upstream.ok) throw new HttpError(502, `图片返回 HTTP ${upstream.status}`);
+      const kind = upstream.headers.get('content-type') ?? 'application/octet-stream';
+      if (!kind.startsWith('image/')) throw new HttpError(415, '不是图片。');
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      if (bytes.length > 15 * 1024 * 1024) throw new HttpError(413, '图片过大。');
+      response.writeHead(200, {
+        'content-type': kind,
+        'content-length': bytes.length,
+        'cache-control': 'public, max-age=3600',
+      });
+      response.end(bytes);
+      return;
+    }
     if (method === 'GET' && path === '/api/browser') {
       const target = url.searchParams.get('url') ?? '';
       let parsed: URL;
@@ -561,11 +633,40 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
           .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
           .replace(/<script\b[^>]*\/?>/gi, '')
           .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
-          .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+          .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+          // 懒加载图片：脚本被禁用后，把 data-src 提升成 src。
+          .replace(/<img\b[^>]*>/gi, (tag) => {
+            const lazy = /\sdata-(?:src|original|lazy-src|actualsrc)=("[^"]*"|'[^']*'|[^\s>]+)/i.exec(tag);
+            if (!lazy) return tag;
+            const cleaned = tag
+              .replace(/\sdata-(?:src|original|lazy-src|actualsrc)=("[^"]*"|'[^']*'|[^\s>]+)/i, '')
+              .replace(/\ssrc=("[^"]*"|'[^']*'|[^\s>]+)/i, '');
+            return cleaned.replace(/\s*\/?>$/, ` src=${lazy[1]}>`);
+          });
       }
       const finalUrl = upstream.url || parsed.href;
+      if (url.searchParams.get('light') !== '0') {
+        const origin = `http://${request.headers.host ?? '127.0.0.1'}`;
+        const proxied = (value: string): string => {
+          if (!value || value.startsWith('data:') || value.startsWith('blob:') || value.startsWith('#')) return value;
+          try {
+            const abs = new URL(value, finalUrl);
+            if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return value;
+            return `${origin}/api/browser/image?url=${encodeURIComponent(abs.href)}`;
+          } catch {
+            return value;
+          }
+        };
+        html = html
+          .replace(/<source\b[^>]*>/gi, '')
+          .replace(/<img\b[^>]*>/gi, (tag) =>
+            tag
+              .replace(/\ssrcset=("[^"]*"|'[^']*'|[^\s>]+)/i, '')
+              .replace(/(\ssrc=)(["']?)([^"'\s>]+)\2/i, (_m, eq, _q, value) => `${eq}"${proxied(value)}"`),
+          );
+      }
       const base = finalUrl.replace(/"/g, '&quot;');
-      const inject = `<base href="${base}"><script>(function(){const b=document.querySelector('base');const base=b?b.href:location.href;function p(u){try{const a=new URL(u,base);if(a.protocol!=='http:'&&a.protocol!=='https:')return u;return '/api/browser?url='+encodeURIComponent(a.href)}catch{return u}}function go(u){try{parent.postMessage({type:'banana-browser-nav',url:new URL(u,base).href},'*')}catch(e){}location.href=p(u)}document.addEventListener('click',function(e){const a=e.target&&e.target.closest?e.target.closest('a'):null;if(!a)return;const h=a.getAttribute('href');if(!h||h.startsWith('#')||h.startsWith('javascript:')||h.startsWith('mailto:'))return;e.preventDefault();go(a.href)},true);document.addEventListener('submit',function(e){const f=e.target;if(!f||!f.tagName||f.tagName!=='FORM')return;const m=(f.getAttribute('method')||'get').toLowerCase();if(m!=='get')return;e.preventDefault();const u=new URL(f.getAttribute('action')||base,base);try{new FormData(f).forEach(function(v,k){if(typeof v==='string')u.searchParams.set(k,v)})}catch(err){}go(u.href)},true)})();</script>`;
+      const inject = `<meta name="referrer" content="no-referrer"><base href="${base}"><script>(function(){const b=document.querySelector('base');const base=b?b.href:location.href;function p(u){try{const a=new URL(u,base);if(a.protocol!=='http:'&&a.protocol!=='https:')return u;return '/api/browser?url='+encodeURIComponent(a.href)}catch{return u}}function go(u){try{parent.postMessage({type:'banana-browser-nav',url:new URL(u,base).href},'*')}catch(e){}location.href=p(u)}document.addEventListener('click',function(e){const a=e.target&&e.target.closest?e.target.closest('a'):null;if(!a)return;const h=a.getAttribute('href');if(!h||h.startsWith('#')||h.startsWith('javascript:')||h.startsWith('mailto:'))return;e.preventDefault();go(a.href)},true);document.addEventListener('submit',function(e){const f=e.target;if(!f||!f.tagName||f.tagName!=='FORM')return;const m=(f.getAttribute('method')||'get').toLowerCase();if(m!=='get')return;e.preventDefault();const u=new URL(f.getAttribute('action')||base,base);try{new FormData(f).forEach(function(v,k){if(typeof v==='string')u.searchParams.set(k,v)})}catch(err){}go(u.href)},true)})();</script>`;
       html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => `${tag}${inject}`) : `${inject}${html}`;
       // 代理页需要加载外部资源，不能套用 BananaUI 自己的 CSP。
       response.removeHeader('content-security-policy');
@@ -859,10 +960,12 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
         [
           "default-src 'self'",
           "script-src 'self'",
-          "style-src 'self' 'unsafe-inline'",
-          "img-src 'self' data:",
+          "style-src 'self' 'unsafe-inline' https: http:",
+          "img-src 'self' data: blob: https: http:",
+          "media-src 'self' blob: https: http:",
+          "frame-src 'self' blob: https: http:",
           "connect-src 'self' ws://127.0.0.1:* ws://localhost:*",
-          "font-src 'self'",
+          "font-src 'self' data: https: http:",
           "object-src 'none'",
           "base-uri 'none'",
           "frame-ancestors 'none'",
@@ -984,10 +1087,34 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
           } else if (type === 'abort') {
             state.clearQueue();
             sendQueue();
+            void closeAutomationBrowser();
             if (state.activeTurn) {
-              state.activeTurn.controller.abort();
+              const active = state.activeTurn;
+              active.controller.abort();
               for (const approval of [...state.pendingApprovals.values()]) approval.resolve(false);
               broadcast({ type: 'notice', message: '已请求中断当前回合。', level: 'warn' });
+              // 个别工具或上游流可能不响应 abort，超时后强制释放回合。
+              setTimeout(() => {
+                if (state.activeTurn?.turnId !== active.turnId) return;
+                state.activeTurn = null;
+                broadcast({
+                  type: 'turn_end',
+                  turnId: active.turnId,
+                  stopReason: 'aborted',
+                  error: '已强制停止当前回合',
+                  sessionId: state.session.id,
+                  sessionMeta: {
+                    id: state.session.id,
+                    title: state.session.title,
+                    updatedAt: state.session.updatedAt,
+                    createdAt: state.session.createdAt,
+                    workspace: state.session.workspace,
+                    turns: state.session.messages.filter((message) => message.role === 'user').length,
+                    preview: [...state.session.messages].reverse().find((message) => message.role === 'user')?.content.slice(0, 80) ?? '',
+                  },
+                });
+                void refreshAll();
+              }, 8000);
             }
           } else if (type === 'approval') {
             const id = String(message['id'] ?? '');
@@ -1049,6 +1176,7 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
     for (const approval of [...state.pendingApprovals.values()]) approval.resolve(false);
     for (const client of state.clients) client.close();
     state.clients.clear();
+    void closeAutomationBrowser();
     await state.saveSession().catch(() => {});
     await new Promise<void>((resolvePromise) => wss.close(() => resolvePromise()));
     await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()));

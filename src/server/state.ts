@@ -51,7 +51,7 @@ export interface QueuedTurn {
 
 export interface PendingApproval {
   id: string;
-  kind: 'shell' | 'write' | 'network';
+  kind: 'shell' | 'write' | 'network' | 'browser' | 'app' | 'desktop' | 'clipboard' | 'control';
   summary: string;
   preview?: string;
   resolve: (allow: boolean) => void;
@@ -384,7 +384,7 @@ export class GuiState {
     }
 
     if (patch.permissions) {
-      for (const key of ['shell', 'write', 'network'] as const) {
+      for (const key of ['shell', 'write', 'network', 'browser', 'app', 'desktop', 'clipboard', 'control'] as const) {
         const value = patch.permissions[key];
         if (value === 'ask' || value === 'allow' || value === 'deny') {
           this.config.permissions[key] = value;

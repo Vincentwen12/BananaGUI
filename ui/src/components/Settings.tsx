@@ -34,7 +34,7 @@ export function Settings(props: { app: AppState }) {
     apiKey: '',
     apiKeyEnv: '',
     clearKey: false,
-    permissions: { shell: 'ask', write: 'ask', network: 'allow' } as Record<string, string>,
+    permissions: { shell: 'ask', write: 'ask', network: 'allow', browser: 'allow', app: 'allow', desktop: 'ask', clipboard: 'deny', control: 'ask' } as Record<string, string>,
     searchMode: 'auto',
     searchProvider: 'auto',
     searchDeep: false,
@@ -71,6 +71,11 @@ export function Settings(props: { app: AppState }) {
         shell: info.permissions?.shell ?? 'ask',
         write: info.permissions?.write ?? 'ask',
         network: info.permissions?.network ?? 'allow',
+        browser: info.permissions?.browser ?? 'allow',
+        app: info.permissions?.app ?? 'allow',
+        desktop: info.permissions?.desktop ?? 'ask',
+        clipboard: info.permissions?.clipboard ?? 'deny',
+        control: info.permissions?.control ?? 'ask',
       },
       searchMode: info.search?.mode === 'native' || info.search?.mode === 'api' ? info.search.mode : 'auto',
       searchProvider:
@@ -370,6 +375,11 @@ export function Settings(props: { app: AppState }) {
                 { key: 'shell', label: '命令执行' },
                 { key: 'write', label: '写 / 改文件' },
                 { key: 'network', label: '联网请求' },
+                { key: 'browser', label: '浏览器操作' },
+                { key: 'app', label: '应用控制' },
+                { key: 'desktop', label: '桌面操作（鼠标 / 键盘 / 窗口）' },
+                { key: 'clipboard', label: '剪贴板' },
+                { key: 'control', label: '危险操作（下载 / 上传 / JS）' },
               ]}>
                 {(item) => (
                   <SettingRow title={item.label}>

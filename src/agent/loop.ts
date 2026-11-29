@@ -50,6 +50,8 @@ export interface AgentDeps {
   search?: SearchConfig;
   /** 当前 provider 的官方联网搜索能力（由调用方解析 Key 后传入）。 */
   nativeSearch?: NativeSearchConfig;
+  /** GUI 应用控制回调（CLI 不提供）。 */
+  appControl?: (action: string, input: Record<string, unknown>) => Promise<string>;
   /** 本轮预算；超出后在下一次模型调用前停下。 */
   budget?: Budget;
   /** UI 质量门禁：off 不检查，warn 提示，enforce 阻止交付。 */
@@ -176,6 +178,7 @@ export async function runTurn(
     recordChange: deps.recordChange,
     search: deps.search,
     nativeSearch: deps.nativeSearch,
+    appControl: deps.appControl,
   };
 
   const tryCompact = async (aggressive: boolean): Promise<boolean> => {

@@ -1234,6 +1234,74 @@
   overflow-x: hidden !important;
 }
 
+.audit-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 6px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.audit-hint {
+  margin-left: auto;
+}
+
+.audit-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.audit-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: none;
+}
+
+.audit-dot.ok {
+  background: var(--ok);
+}
+
+.audit-dot.fail {
+  background: var(--danger);
+}
+
+.audit-dot.running {
+  background: var(--warn);
+}
+
+.audit-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.audit-name {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.audit-summary {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.audit-time {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  flex: none;
+}
+
 .dock-list {
   padding: 8px;
   display: flex;
