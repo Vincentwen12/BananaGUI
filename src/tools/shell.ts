@@ -74,6 +74,8 @@ export const shellTool: Tool = {
         shell: true,
         cwd,
         windowsHide: true,
+        // 没有交互输入通道：stdin 接到空设备，避免交互命令等待输入而卡死到超时。
+        stdio: ['ignore', 'pipe', 'pipe'],
         // POSIX 下单独成组，超时能杀掉整个进程组
         detached: process.platform !== 'win32',
         env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },

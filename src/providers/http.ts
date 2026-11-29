@@ -66,6 +66,25 @@ export async function fetchWithRetry(
   );
 }
 
+/** 把上游返回的错误体压缩成一行可读文本，优先取 JSON 里的 message。 */
+export function readableErrorBody(text: string): string {
+  const raw = text.trim();
+  if (!raw) return '';
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const nested = parsed['error'];
+    const candidate =
+      (nested && typeof nested === 'object' ? (nested as Record<string, unknown>)['message'] : undefined) ??
+      (typeof nested === 'string' ? nested : undefined) ??
+      parsed['message'] ??
+      parsed['detail'];
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim().slice(0, 500);
+  } catch {
+    // 不是 JSON，按原文本处理
+  }
+  return raw.replace(/\s+/g, ' ').slice(0, 500);
+}
+
 /** 上游报上下文超限时用来触发压缩重试。 */
 export function isContextOverflowError(message: string): boolean {
   return /context[ _-]?length|context[ _-]?window|maximum context|too many tokens|prompt is too long|input is too long|exceed.{0,20}tokens|reduce the length/i.test(

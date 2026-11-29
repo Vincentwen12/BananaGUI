@@ -54,6 +54,14 @@ export function Settings(props: { app: AppState }) {
     verifyCommands: '',
   });
 
+  const modelOptions = () => {
+    const provider = state.models?.providers.find((item) => item.name === draft.provider);
+    if (provider?.models.length) return provider.models.map((model) => model.id);
+    return (state.info?.providers?.find((item) => item.name === draft.provider)?.model ?? '')
+      .split(/\s*,\s*/)
+      .filter(Boolean);
+  };
+
   createEffect(() => {
     if (!state.settingsOpen) return;
     setSection('general');
@@ -294,8 +302,16 @@ export function Settings(props: { app: AppState }) {
                   </button>
                 )}
               </For>
-              <SettingRow title={t().model}>
-                <input class="input" value={draft.model} onInput={(event) => setDraft('model', event.currentTarget.value)} />
+              <SettingRow title={t().model} hint={`可输入，或从已发现的 ${modelOptions().length} 个模型中选择`}>
+                <input
+                  class="input"
+                  list="settings-model-options"
+                  value={draft.model}
+                  onInput={(event) => setDraft('model', event.currentTarget.value)}
+                />
+                <datalist id="settings-model-options">
+                  <For each={modelOptions()}>{(id) => <option value={id} />}</For>
+                </datalist>
               </SettingRow>
               <SettingRow title={t().baseUrl}>
                 <input class="input" value={draft.baseUrl} onInput={(event) => setDraft('baseUrl', event.currentTarget.value)} placeholder="https://api.example.com/v1" />

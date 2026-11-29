@@ -49,7 +49,7 @@ Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://gith
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.12.3 · terminal + GUI
+          BananaCLI v0.12.4 · terminal + GUI
 ```
 
 - **No frontend framework**: the CLI uses Node built-ins only; runtime dependencies are `ws`, `@lydell/node-pty` (prebuilt native module), and `playwright-core` (reuses a system browser for automation, no bundled Chromium).

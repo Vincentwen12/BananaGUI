@@ -6,14 +6,26 @@ export function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const highlightCache = new Map<string, string>();
+
 function highlight(code: string, language: string): string {
+  const key = `${language}\u0000${code}`;
+  const cached = highlightCache.get(key);
+  if (cached !== undefined) return cached;
   const hljs = (window as unknown as { hljs?: { highlight?: (code: string, options: unknown) => { value: string } } }).hljs;
-  if (!hljs?.highlight) return escapeHtml(code);
-  try {
-    return hljs.highlight(code, { language: language || 'plaintext', ignoreIllegals: true }).value;
-  } catch {
-    return escapeHtml(code);
+  let value = '';
+  if (!hljs?.highlight) {
+    value = escapeHtml(code);
+  } else {
+    try {
+      value = hljs.highlight(code, { language: language || 'plaintext', ignoreIllegals: true }).value;
+    } catch {
+      value = escapeHtml(code);
+    }
   }
+  if (highlightCache.size > 300) highlightCache.clear();
+  highlightCache.set(key, value);
+  return value;
 }
 
 function inline(text: string): string {

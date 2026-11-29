@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { Icon } from './Icon';
 import type { AppState, DockTab } from '../state/app';
 import { api } from '../lib/api';
@@ -707,6 +707,20 @@ function readShell(): string {
 export function Dock(props: { app: AppState }) {
   const { state, t } = props.app;
   const [shell, setShell] = createSignal(readShell());
+  let tabsEl: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    const tab = state.dockTab;
+    if (!state.dockOpen || !tabsEl) return;
+    const el = tabsEl.querySelector<HTMLElement>('.dock-tab.active');
+    if (!el) return;
+    const left = el.offsetLeft;
+    const right = left + el.offsetWidth;
+    if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = Math.max(0, left - 4);
+    else if (right > tabsEl.scrollLeft + tabsEl.clientWidth) {
+      tabsEl.scrollLeft = right - tabsEl.clientWidth + 4;
+    }
+  });
 
   const changeShell = (value: string) => {
     setShell(value);
@@ -718,7 +732,7 @@ export function Dock(props: { app: AppState }) {
   };
 
   function startResize(event: PointerEvent) {
-    if (window.innerWidth <= 1180) return;
+    if (window.innerWidth <= 1320) return;
     event.preventDefault();
     const startX = event.clientX;
     const startWidth = state.dockWidth;
@@ -749,19 +763,20 @@ export function Dock(props: { app: AppState }) {
       <aside class="dock" aria-label="右侧面板" aria-hidden={!state.dockOpen}>
         <div class="dock-resizer" onPointerDown={startResize} />
         <div class="dock-head">
-          <For each={TABS}>
-            {(tab) => (
-              <button
-                type="button"
-                class={`dock-tab${state.dockTab === tab.id ? ' active' : ''}`}
-                onClick={() => props.app.setDock(tab.id)}
-              >
-                {t()[tab.key]}
-              </button>
-            )}
-          </For>
-          <span class="spacer" />
-          <button class="icon-btn sm" type="button" aria-label="收起" onClick={() => props.app.toggleDock()}>
+          <div class="dock-tabs" ref={tabsEl}>
+            <For each={TABS}>
+              {(tab) => (
+                <button
+                  type="button"
+                  class={`dock-tab${state.dockTab === tab.id ? ' active' : ''}`}
+                  onClick={() => props.app.setDock(tab.id)}
+                >
+                  {t()[tab.key]}
+                </button>
+              )}
+            </For>
+          </div>
+          <button class="icon-btn sm dock-close" type="button" aria-label="收起" onClick={() => props.app.toggleDock()}>
             <Icon name="close" />
           </button>
         </div>
@@ -772,7 +787,7 @@ export function Dock(props: { app: AppState }) {
                 <select class="select sm" value={shell()} onChange={(event) => changeShell(event.currentTarget.value)}>
                   <For each={SHELLS}>{(item) => <option value={item.id}>{item.label}</option>}</For>
                 </select>
-                <span class="terminal-hint">行编辑兼容模式</span>
+                <span class="terminal-hint">{t().terminalCompat}</span>
               </div>
               <Show when={shell()} keyed>
                 {(value) => <TerminalDock shell={value} />}

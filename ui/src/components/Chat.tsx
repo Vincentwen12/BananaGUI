@@ -7,7 +7,7 @@ import { renderMarkdown, plainSummary } from '../lib/markdown';
 import { summaryOf, stripReasoningSignature } from '../lib/reasoning';
 import { formatDuration } from '../lib/format';
 
-function Reasoning(props: { text: string; live: boolean }) {
+function Reasoning(props: { text: string; live: boolean; zh: boolean }) {
   const [override, setOverride] = createSignal<boolean | null>(null);
   const open = () => override() ?? false;
 
@@ -21,7 +21,9 @@ function Reasoning(props: { text: string; live: boolean }) {
     <div class={`reason${open() ? ' open' : ''}`}>
       <button class="reason-head" type="button" onClick={() => setOverride(!open())}>
         <Icon name="chevronRight" />
-        <span class="reason-title">{props.live ? '思考过程' : '已深度思考'}</span>
+        <span class="reason-title">
+          {props.live ? (props.zh ? '思考过程' : 'Reasoning') : props.zh ? '已深度思考' : 'Thought'}
+        </span>
         <Show when={props.live}>
           <Dots />
         </Show>
@@ -38,69 +40,74 @@ function Reasoning(props: { text: string; live: boolean }) {
   );
 }
 
-const TOOL_LABELS: Record<string, string> = {
-  read_file: '读取文件',
-  write_file: '写入文件',
-  edit_file: '修改文件',
-  apply_patch: '修改文件',
-  delete_file: '删除文件',
-  list_files: '浏览目录',
-  search_files: '搜索文件',
-  shell: '运行命令',
-  web_search: '联网搜索',
-  web_fetch: '读取网页',
-  browser_navigate: '打开网页',
-  browser_read: '读取网页',
-  browser_click: '点击页面',
-  browser_type: '输入内容',
-  browser_screenshot: '网页截图',
-  desktop_windows: '查看窗口',
-  desktop_ui: '读取控件',
-  desktop_click: '点击界面',
-  desktop_type: '输入内容',
-  desktop_key: '发送按键',
-  desktop_screenshot: '桌面截图',
-  desktop_launch: '启动应用',
-  desktop_close: '关闭窗口',
-  app_open: '切换面板',
-  app_switch_model: '切换模型',
-  app_new_session: '新建会话',
-  app_enqueue_message: '加入队列',
-  todo_write: '更新任务',
+const TOOL_LABELS: Record<string, [string, string]> = {
+  read_file: ['读取文件', 'Read file'],
+  write_file: ['写入文件', 'Write file'],
+  edit_file: ['修改文件', 'Edit file'],
+  apply_patch: ['修改文件', 'Patch file'],
+  delete_file: ['删除文件', 'Delete file'],
+  list_files: ['浏览目录', 'List folder'],
+  search_files: ['搜索文件', 'Search files'],
+  shell: ['运行命令', 'Run command'],
+  web_search: ['联网搜索', 'Web search'],
+  web_fetch: ['读取网页', 'Fetch page'],
+  browser_navigate: ['打开网页', 'Open page'],
+  browser_read: ['读取网页', 'Read page'],
+  browser_click: ['点击页面', 'Click page'],
+  browser_type: ['输入内容', 'Type on page'],
+  browser_screenshot: ['网页截图', 'Screenshot page'],
+  desktop_windows: ['查看窗口', 'List windows'],
+  desktop_ui: ['读取控件', 'Read controls'],
+  desktop_click: ['点击界面', 'Click UI'],
+  desktop_type: ['输入内容', 'Type text'],
+  desktop_key: ['发送按键', 'Send keys'],
+  desktop_screenshot: ['桌面截图', 'Screenshot desktop'],
+  desktop_launch: ['启动应用', 'Launch app'],
+  desktop_close: ['关闭窗口', 'Close window'],
+  app_open: ['切换面板', 'Open panel'],
+  app_switch_model: ['切换模型', 'Switch model'],
+  app_new_session: ['新建会话', 'New chat'],
+  app_enqueue_message: ['加入队列', 'Queue message'],
+  todo_write: ['更新任务', 'Update tasks'],
 };
 
-function toolLabel(name: string): string {
-  return TOOL_LABELS[name] ?? name;
+function toolLabel(name: string, zh: boolean): string {
+  const item = TOOL_LABELS[name];
+  if (!item) return name;
+  return zh ? item[0] : item[1];
 }
 
-function ToolList(props: { calls: NonNullable<SessionMessage['toolCalls']>; live: boolean }) {
+function ToolList(props: { app: AppState; calls: NonNullable<SessionMessage['toolCalls']>; live: boolean }) {
+  const { t } = props.app;
+  const zh = () => props.app.lang() === 'zh';
+  const label = (name: string) => toolLabel(name, zh());
   const failed = () => props.calls.filter((call) => call.status === 'fail').length;
   const activeIndex = () => {
     for (let i = props.calls.length - 1; i >= 0; i -= 1) {
       if (props.calls[i]?.status === 'running') return i;
     }
-    return props.live && props.calls.length ? props.calls.length - 1 : -1;
+    return -1;
   };
   const active = () => (activeIndex() >= 0 ? props.calls[activeIndex()] : undefined);
   return (
-    <details class="tools" open={props.live || failed() > 0}>
+    <details class="tools" open={Boolean(active()) || failed() > 0}>
       <summary class="tools-head">
         <span class={`tool-dot ${failed() ? 'fail' : props.live ? 'running' : 'ok'}`} />
         <Show
-          when={props.live && active()}
-          fallback={<span>工具调用 · {props.calls.length}</span>}
+          when={active()}
+          fallback={<span>{t().tools} · {props.calls.length}</span>}
         >
           <span class="tools-current">
-            正在{toolLabel(active()!.name)}
+            {zh() ? '正在' : 'Running '}{label(active()!.name)}
             <Show when={active()!.summary}>
               <span class="tools-current-detail"> · {active()!.summary}</span>
             </Show>
           </span>
         </Show>
-        <Show when={failed()}>
-          <span class="tag danger">{failed()} 失败</span>
-        </Show>
         <span class="spacer" />
+        <Show when={failed()}>
+          <span class="tag danger">{failed()} {t().failed}</span>
+        </Show>
         <Icon name="chevron" class="chev" />
       </summary>
       <div class="tool-list">
@@ -109,13 +116,13 @@ function ToolList(props: { calls: NonNullable<SessionMessage['toolCalls']>; live
             <details class="tool-item" open={call().status === 'fail' || index === activeIndex()}>
               <summary class="tool-row">
                 <span class={`tool-dot ${call().status ?? 'ok'}`} />
-                <span class="tool-name" title={call().name}>{toolLabel(call().name)}</span>
+                <span class="tool-name" title={call().name}>{label(call().name)}</span>
                 <span class="tool-summary">{call().summary ?? ''}</span>
                 <span class="tool-time">{call().status === 'running' ? '…' : formatDuration(call().durationMs)}</span>
               </summary>
               <Show
                 when={call().output}
-                fallback={<div class="tool-output">{call().status === 'running' ? '等待输出…' : '无输出'}</div>}
+                fallback={<div class="tool-output">{call().status === 'running' ? t().waitingOutput : t().noOutput}</div>}
               >
                 <pre class="tool-output">{call().output}</pre>
               </Show>
@@ -148,10 +155,10 @@ function Message(props: { app: AppState; message: SessionMessage; live: boolean;
             <span>Banana</span>
           </div>
           <Show when={props.message.reasoning}>
-            <Reasoning text={props.message.reasoning!} live={props.live} />
+            <Reasoning text={props.message.reasoning!} live={props.live} zh={props.app.lang() === 'zh'} />
           </Show>
           <Show when={props.message.toolCalls?.length}>
-            <ToolList calls={props.message.toolCalls!} live={props.live} />
+            <ToolList app={props.app} calls={props.message.toolCalls!} live={props.live} />
           </Show>
           <div class="body">
             <Show when={props.message.content}>
@@ -267,16 +274,25 @@ export function ChatThread(props: { app: AppState }) {
   const starters = () =>
     STARTERS.map((item) => ({ title: t()[item.title], sub: t()[item.sub] }));
 
-  const allCalls = () => messages().flatMap((message) => message.toolCalls ?? []);
+  const lastAssistant = createMemo(() => {
+    const list = messages();
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i]?.role === 'assistant') return list[i];
+    }
+    return undefined;
+  });
+  const zh = () => props.app.lang() === 'zh';
+  const label = (name: string) => toolLabel(name, zh());
+  const turnCalls = () => lastAssistant()?.toolCalls ?? [];
   const activeCall = () => {
-    const calls = allCalls();
+    const calls = turnCalls();
     for (let i = calls.length - 1; i >= 0; i -= 1) {
       if (calls[i]?.status === 'running') return calls[i];
     }
-    return state.running ? calls[calls.length - 1] : undefined;
+    return undefined;
   };
   const lastChange = () => {
-    const calls = allCalls();
+    const calls = turnCalls();
     for (let i = calls.length - 1; i >= 0; i -= 1) {
       const name = calls[i]?.name ?? '';
       if (/^(write_file|edit_file|apply_patch|shell|delete_file)$/.test(name)) return calls[i];
@@ -298,8 +314,8 @@ export function ChatThread(props: { app: AppState }) {
     return null;
   };
   const liveReason = () => {
-    const last = [...messages()].reverse().find((message) => message.role === 'assistant');
-    return last?.reasoning ? plainSummary(summaryOf(last.reasoning, true), 80) : '';
+    const text = lastAssistant()?.reasoning;
+    return text ? plainSummary(summaryOf(text, true), 80) : '';
   };
 
   return (
@@ -309,7 +325,9 @@ export function ChatThread(props: { app: AppState }) {
           <span class="run-dot" />
           <div class="run-copy">
             <div class="run-title">
-              {activeCall() ? `正在${toolLabel(activeCall()!.name)}` : '正在思考'}
+              {activeCall()
+                ? `${zh() ? '正在' : 'Running '}${label(activeCall()!.name)}`
+                : t().thinking}
               <Show when={activeCall()?.summary}>
                 <span class="run-detail"> · {activeCall()!.summary}</span>
               </Show>
@@ -319,7 +337,8 @@ export function ChatThread(props: { app: AppState }) {
             </Show>
             <Show when={lastChange()}>
               <div class="run-sub">
-                最近：{toolLabel(lastChange()!.name)} · {lastChange()!.summary ?? ''}
+                {t().recent}{zh() ? '：' : ': '}
+                {label(lastChange()!.name)} · {lastChange()!.summary ?? ''}
               </div>
             </Show>
           </div>

@@ -138,7 +138,8 @@ export class SessionStore {
     session.updatedAt = new Date().toISOString();
     const target = this.pathOf(session.id);
     const temp = `${target}.tmp`;
-    await writeFile(temp, `${JSON.stringify(session, null, 2)}\n`, 'utf8');
+    // 会话可能含图片 base64，紧凑写入可显著减少文件体积和保存耗时。
+    await writeFile(temp, `${JSON.stringify(session)}\n`, 'utf8');
     await rename(temp, target);
 
     // 侧车摘要让侧栏不必解析包含图片 base64 的完整会话。
@@ -179,32 +180,31 @@ export class SessionStore {
     const files = (await readdir(this.dir)).filter(
       (name) => name.endsWith('.json') && !name.endsWith('.meta.json'),
     );
-    const summaries: SessionSummary[] = [];
-    for (const file of files) {
-      const id = file.slice(0, -'.json'.length);
-      // 优先读侧车摘要；旧会话没有摘要时解析一次主文件并补写。
-      try {
-        const meta = JSON.parse(await readFile(this.metaPath(id), 'utf8')) as SessionSummary;
-        if (meta?.id === id) {
-          summaries.push(meta);
-          continue;
+    // 优先读侧车摘要；旧会话没有摘要时解析一次主文件并补写。并行读取，避免会话多时串行等待。
+    const summaries = await Promise.all(
+      files.map(async (file): Promise<SessionSummary | null> => {
+        const id = file.slice(0, -'.json'.length);
+        try {
+          const meta = JSON.parse(await readFile(this.metaPath(id), 'utf8')) as SessionSummary;
+          if (meta?.id === id) return meta;
+        } catch {
+          // 没有摘要或摘要损坏，走完整解析
         }
-      } catch {
-        // 没有摘要或摘要损坏，走完整解析
-      }
-      try {
-        const parsed = JSON.parse(await readFile(join(this.dir, file), 'utf8')) as Session;
-        const summary = this.summaryOf(parsed);
-        summaries.push(summary);
-        await writeFile(this.metaPath(id), `${JSON.stringify(summary, null, 2)}\n`, 'utf8').catch(
-          () => {},
-        );
-      } catch {
-        // 跳过损坏的会话文件
-      }
-    }
-    summaries.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-    return summaries;
+        try {
+          const parsed = JSON.parse(await readFile(join(this.dir, file), 'utf8')) as Session;
+          const summary = this.summaryOf(parsed);
+          void writeFile(this.metaPath(id), `${JSON.stringify(summary, null, 2)}\n`, 'utf8').catch(
+            () => {},
+          );
+          return summary;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return summaries
+      .filter((item): item is SessionSummary => Boolean(item))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   }
 
   /** 支持 id 前缀、序号（/use 3）或标题模糊匹配。 */

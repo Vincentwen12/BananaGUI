@@ -46,9 +46,10 @@ export function Composer(props: { app: AppState }) {
   const totalModels = () => catalog().reduce((sum, provider) => sum + provider.models.length, 0);
   const currentModelLabel = () => {
     const info = props.app.state.info;
-    const found = catalog()
-      .flatMap((provider) => provider.models)
-      .find((model) => model.id === info?.model);
+    const current = catalog().find((provider) => provider.name === info?.currentProvider);
+    const found = (current?.models ?? catalog().flatMap((provider) => provider.models)).find(
+      (model) => model.id === info?.model,
+    );
     return found?.label ?? info?.model ?? '模型';
   };
 
@@ -383,7 +384,9 @@ export function Composer(props: { app: AppState }) {
             onClick={() => void props.app.setMode(state.session?.mode === 'plan' ? 'build' : 'plan')}
           >
             <Icon name="shield" />
-            {state.session?.mode === 'plan' ? `${t().planMode} · 先出方案` : `${t().build} · 直接执行`}
+            {state.session?.mode === 'plan'
+              ? `${t().planMode} · ${t().modePlanHint}`
+              : `${t().build} · ${t().modeBuildHint}`}
           </button>
           <button type="button" class="chip" title="推理强度" onClick={cycleReasoning}>
             <Icon name="brain" />

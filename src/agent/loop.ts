@@ -122,7 +122,7 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const tools = toolMap(deps.tools);
   const schemas = toolSchemas(deps.tools);
-  const convo: UMessage[] = [...messages];
+  const convo: UMessage[] = messages.filter((message) => !message.turnError);
   if (input) {
     convo.push({
       role: 'user',

@@ -39,6 +39,8 @@ export interface UMessage {
   attachments?: MessageAttachment[];
   /** 从文本附件抽取的正文；只拼进发给模型的文本，不显示在聊天气泡里。 */
   attachmentContext?: string;
+  /** 仅用于界面展示的失败记录，不参与下一轮模型上下文。 */
+  turnError?: boolean;
 }
 
 export interface ToolSchema {

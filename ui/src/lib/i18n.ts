@@ -14,6 +14,10 @@ const zh = {
   thinking: '正在思考',
   thought: '已深度思考',
   tools: '工具调用',
+  failed: '失败',
+  recent: '最近',
+  waitingOutput: '等待输出…',
+  noOutput: '无输出',
   plan: '计划',
   approve: '批准并执行',
   cancel: '取消',
@@ -25,6 +29,7 @@ const zh = {
   placeholder: '描述你想构建的内容，/ 调用指令，@ 文件或对话',
   enterHint: 'Enter 发送 · Shift+Enter 换行 · / 命令 · @ 文件',
   terminal: '终端',
+  terminalCompat: '行编辑兼容模式',
   browser: '浏览器',
   files: '文件',
   tasks: '任务',
@@ -60,6 +65,8 @@ const zh = {
   mode: '模式',
   build: 'Build',
   planMode: 'Plan',
+  modeBuildHint: '直接执行',
+  modePlanHint: '先出方案',
   model: '模型',
   provider: '供应商',
   apiKey: 'API Key',
@@ -140,7 +147,7 @@ const zh = {
   guideTip: '第一次使用建议先打开设置确认模型和权限。',
 };
 
-type Dict = typeof zh;
+export type Dict = typeof zh;
 
 const en: Dict = {
   newChat: 'New chat',
@@ -156,6 +163,10 @@ const en: Dict = {
   thinking: 'Thinking',
   thought: 'Thought',
   tools: 'Tool calls',
+  failed: 'failed',
+  recent: 'Recent',
+  waitingOutput: 'Waiting for output…',
+  noOutput: 'No output',
   plan: 'Plan',
   approve: 'Approve & run',
   cancel: 'Cancel',
@@ -167,6 +178,7 @@ const en: Dict = {
   placeholder: 'Describe what to build, / for commands, @ for files',
   enterHint: 'Enter to send · Shift+Enter for newline · / commands · @ files',
   terminal: 'Terminal',
+  terminalCompat: 'Line-editing mode',
   browser: 'Browser',
   files: 'Files',
   tasks: 'Tasks',
@@ -202,6 +214,8 @@ const en: Dict = {
   mode: 'Mode',
   build: 'Build',
   planMode: 'Plan',
+  modeBuildHint: 'Execute now',
+  modePlanHint: 'Plan first',
   model: 'Model',
   provider: 'Provider',
   apiKey: 'API Key',

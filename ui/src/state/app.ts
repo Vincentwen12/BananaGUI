@@ -147,7 +147,7 @@ export function createAppState() {
     helpOpen: false,
     guideOpen: false,
     dockOpen:
-      typeof window !== 'undefined' && window.innerWidth > 1180
+      typeof window !== 'undefined' && window.innerWidth > 1320
         ? readNumber('banana-dock', 1) === 1
         : false,
     dockTab: 'terminal' as DockTab,
@@ -173,6 +173,41 @@ export function createAppState() {
   let confirmResolver: ((value: boolean) => void) | null = null;
   let promptResolver: ((value: string | null) => void) | null = null;
   let trustDismissedFor = '';
+  let streamText = '';
+  let streamReasoning = '';
+  let streamTurn = '';
+  let streamTimer: number | undefined;
+
+  function flushStream() {
+    if (streamTimer) {
+      window.clearTimeout(streamTimer);
+      streamTimer = undefined;
+    }
+    if (!streamTurn || (!streamText && !streamReasoning)) return;
+    const text = streamText;
+    const reasoning = streamReasoning;
+    const turn = streamTurn;
+    streamText = '';
+    streamReasoning = '';
+    updateAssistant(turn, (message) => ({
+      ...message,
+      content: `${message.content ?? ''}${text}`,
+      reasoning: reasoning ? `${message.reasoning ?? ''}${reasoning}` : message.reasoning,
+    }));
+  }
+
+  function queueStream(turnId: string, kind: 'text' | 'reasoning', delta: string) {
+    if (!delta) return;
+    setState('running', true);
+    if (streamTurn && streamTurn !== turnId) flushStream();
+    streamTurn = turnId;
+    if (kind === 'text') streamText += delta;
+    else streamReasoning += delta;
+    if (streamTimer) return;
+    // 后台标签页不需要 25fps 重绘，放慢节流省 CPU。
+    const delay = typeof document !== 'undefined' && document.hidden ? 400 : 40;
+    streamTimer = window.setTimeout(flushStream, delay);
+  }
 
   const visibleMessages = createMemo(() => buildTimeline(state.messages));
   const groups = createMemo(() =>
@@ -518,14 +553,11 @@ export function createAppState() {
         break;
       }
       case 'text':
-        setState('running', true);
-        updateAssistant(turnId, (message) => ({ ...message, content: `${message.content ?? ''}${String(event.delta ?? '')}` }));
+        queueStream(turnId, 'text', String(event.delta ?? ''));
         break;
       case 'reasoning': {
         const delta = String(event.delta ?? '');
-        if (!delta) break;
-        setState('running', true);
-        updateAssistant(turnId, (message) => ({ ...message, reasoning: `${message.reasoning ?? ''}${delta}` }));
+        queueStream(turnId, 'reasoning', delta);
         break;
       }
       case 'turn_start': {
@@ -603,6 +635,7 @@ export function createAppState() {
         setState('approval', null);
         break;
       case 'turn_end': {
+        flushStream();
         setState('running', false);
         if (event.error) {
           setState('status', String(event.error));
@@ -665,6 +698,11 @@ export function createAppState() {
           void refresh();
         }
         break;
+      case 'todos':
+        if (Array.isArray(event.todos) && state.session) {
+          setState('session', 'todos', event.todos as Session['todos']);
+        }
+        break;
       case 'queue':
         if (Array.isArray(event.queue)) {
           setState(
@@ -696,6 +734,7 @@ export function createAppState() {
         }
         break;
       case 'error':
+        flushStream();
         setState('approval', null);
         toast(String(event.message ?? '出错'), 'error');
         break;
@@ -872,10 +911,10 @@ export function createAppState() {
     const catalog = state.models?.providers ?? [];
     if (catalog.length) {
       return catalog.flatMap((provider) =>
-        provider.models.slice(0, 5).map((model) => ({
+        provider.models.map((model) => ({
           provider: provider.name,
           model: model.id,
-          label: `${provider.label} · ${model.id}`,
+          label: `${provider.label} · ${model.label}`,
         })),
       );
     }
@@ -891,7 +930,8 @@ export function createAppState() {
     try {
       const data = await api.settings({ current: provider, provider: { name: provider, model } });
       setState({ info: data.info, session: data.session, status: t().ready });
-      toast(`模型：${model}`, 'success');
+      const friendly = modelChoices().find((item) => item.provider === provider && item.model === model)?.label;
+      toast(`模型：${friendly ?? model}`, 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), 'error');
     } finally {

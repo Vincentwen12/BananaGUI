@@ -264,6 +264,9 @@ export async function runGuiTurn(
     attachments,
   });
 
+  // 流式输出先攒一份：中断或半途失败时还能把已经生成的内容留在会话里。
+  let streamed = '';
+  let streamedReasoning = '';
   let result: Awaited<ReturnType<typeof runTurn>>;
   try {
     result = await runTurn(
@@ -349,9 +352,11 @@ export async function runGuiTurn(
           host.broadcast({ type: 'step', step, turnId });
         },
         onText: (chunk) => {
+          if (streamed.length < 200_000) streamed += chunk;
           host.broadcast({ type: 'text', delta: chunk, turnId });
         },
         onReasoning: (chunk) => {
+          if (streamedReasoning.length < 50_000) streamedReasoning += chunk;
           if (!state.config.showReasoning) return;
           host.broadcast({ type: 'reasoning', delta: chunk, turnId });
         },
@@ -375,6 +380,14 @@ export async function runGuiTurn(
           const toolId = id ?? `tool_${counter}`;
           const startedAt = toolStarted.get(toolId) ?? Date.now();
           trace.add('tool_end', { name, id: toolId, ok: toolResult.ok });
+          // 任务清单是 Agent 自己的进度条：改完立刻同步给界面，运行条才能实时显示 3/7。
+          if (name === 'todo_write' && toolResult.ok) {
+            host.broadcast({
+              type: 'todos',
+              todos: (state.session.todos ?? []).map((item) => ({ ...item })),
+              turnId,
+            });
+          }
           host.broadcast({
             type: 'tool_end',
             id: toolId,
@@ -415,6 +428,23 @@ export async function runGuiTurn(
     await recorder.commit().catch(() => {});
     for (const approval of [...state.pendingApprovals.values()]) approval.resolve(false);
     state.activeTurn = null;
+    // 未预期的失败同样写入会话，刷新后仍能看到发生了什么。
+    const extra: typeof state.session.messages = [];
+    const last = state.session.messages[state.session.messages.length - 1];
+    if (input && !(last?.role === 'user' && last.content === input)) {
+      extra.push({
+        role: 'user',
+        content: input,
+        ...(images?.length ? { images } : {}),
+        ...(attachments?.length ? { attachments } : {}),
+      });
+    }
+    state.session.messages = [
+      ...state.session.messages,
+      ...extra,
+      { role: 'assistant', content: `> 出错：${message}`, turnError: true },
+    ];
+    await state.saveSession().catch(() => {});
     host.broadcast({
       type: 'turn_end',
       turnId,
@@ -427,6 +457,27 @@ export async function runGuiTurn(
   }
 
   state.session.messages = result.messages;
+  const tail = result.messages[result.messages.length - 1];
+  const partial = streamed.trim();
+  const tailIsAssistant = tail?.role === 'assistant';
+  // 失败也要留在会话里，否则刷新后错误提示会消失，只剩一条用户消息。
+  if ((result.stopReason === 'error' || result.stopReason === 'quality_gate') && result.error) {
+    state.session.messages = [
+      ...result.messages,
+      {
+        role: 'assistant',
+        content: [tailIsAssistant ? '' : partial, `> 出错：${result.error}`].filter(Boolean).join('\n\n'),
+        ...(!tailIsAssistant && streamedReasoning ? { reasoning: streamedReasoning } : {}),
+        turnError: true,
+      },
+    ];
+  } else if (result.stopReason === 'aborted' && partial && !tailIsAssistant) {
+    // 中断前已经生成的内容保留下来，刷新后不会凭空消失。
+    state.session.messages = [
+      ...result.messages,
+      { role: 'assistant', content: partial, ...(streamedReasoning ? { reasoning: streamedReasoning } : {}) },
+    ];
+  }
   const previous = state.session.usage;
   const pricing = resolvePricing(provider.model, state.providerConfig()?.pricing);
   const turnCost = estimateCost(result.usage, pricing);
@@ -437,7 +488,8 @@ export async function runGuiTurn(
   };
 
   let planCreated = false;
-  if (state.session.mode === 'plan') {
+  const failedTurn = result.stopReason === 'error' || result.stopReason === 'quality_gate' || result.stopReason === 'aborted';
+  if (state.session.mode === 'plan' && !failedTurn) {
     const items = (state.session.todos ?? []).map((item) => ({ ...item, status: 'pending' as const }));
     const lastText =
       [...state.session.messages].reverse().find((message) => message.role === 'assistant')?.content ?? '';

@@ -1,5 +1,5 @@
 import type { ProviderConfig } from '../config/config.ts';
-import { fetchWithRetry } from './http.ts';
+import { fetchWithRetry, readableErrorBody } from './http.ts';
 import { REASONING_BUDGET, supportsReasoning } from './reasoning.ts';
 import type {
   GenerateOptions,
@@ -153,7 +153,8 @@ async function streamMessages(
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    throw new Error(`HTTP ${response.status} ${response.statusText}${text ? `: ${text.slice(0, 600)}` : ''}`);
+    const detail = readableErrorBody(text);
+    throw new Error(`HTTP ${response.status} ${response.statusText}${detail ? `: ${detail}` : ''}`);
   }
 
   const contentType = response.headers.get('content-type') ?? '';

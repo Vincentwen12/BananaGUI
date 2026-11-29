@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { createAppState } from './state/app';
 import { Icon } from './components/Icon';
 import { Sidebar } from './components/Sidebar';
@@ -15,9 +15,20 @@ export default function App() {
   const app = createAppState();
   const { state, t } = app;
 
+  const modelLabel = createMemo(() => {
+    const info = state.info;
+    if (!info?.model) return '';
+    const providers = state.models?.providers ?? [];
+    const current = providers.find((provider) => provider.name === info.currentProvider);
+    const found = (current?.models ?? providers.flatMap((provider) => provider.models)).find(
+      (model) => model.id === info.model,
+    );
+    return found?.label ?? info.model;
+  });
+
   onMount(() => {
     if (window.innerWidth <= 840) app.setState('sidebarOpen', false);
-    if (window.innerWidth <= 1180) app.setState('dockOpen', false);
+    if (window.innerWidth <= 1320) app.setState('dockOpen', false);
     app.setThemeMode(app.themeMode());
     void app.refresh().catch(() => {});
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -73,7 +84,7 @@ export default function App() {
           </Show>
           <div class="topbar-title">
             <h1>{state.session?.title || t().newChat}</h1>
-            <span class="topbar-meta">{state.info?.model ?? ''}</span>
+            <span class="topbar-meta">{modelLabel()}</span>
           </div>
           <span class="spacer" />
           <span class={`conn${state.online ? '' : ' offline'}`} title={state.status}>

@@ -1,5 +1,5 @@
 import type { ProviderConfig } from '../config/config.ts';
-import { fetchWithRetry, isStreamOptionsUnsupported } from './http.ts';
+import { fetchWithRetry, isStreamOptionsUnsupported, readableErrorBody } from './http.ts';
 import { openAIReasoningBody } from './reasoning.ts';
 import type {
   GenerateOptions,
@@ -79,7 +79,8 @@ function parseArguments(raw: string): unknown {
 
 async function readErrorBody(response: Response): Promise<string> {
   const text = await response.text().catch(() => '');
-  return text ? `: ${text.slice(0, 600)}` : '';
+  const detail = readableErrorBody(text);
+  return detail ? `: ${detail}` : '';
 }
 
 async function* readSse(response: Response): AsyncGenerator<Record<string, unknown>> {

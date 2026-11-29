@@ -515,14 +515,35 @@
 .dock-head {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   height: 44px;
-  padding: 0 8px;
+  padding: 0 6px 0 8px;
   flex: none;
   border-bottom: 1px solid var(--line);
 }
 
+.dock-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.dock-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-close {
+  flex: none;
+}
+
 .dock-tab {
+  flex: none;
   height: 30px;
   padding: 0 10px;
   border-radius: var(--radius);
@@ -782,7 +803,7 @@
   display: none;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1320px) {
   .app:not(.dock-closed) .dock-scrim {
     display: block;
     position: fixed;
