@@ -38,7 +38,7 @@ Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://gith
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.12.0 · terminal + GUI
+          BananaCLI v0.12.1 · terminal + GUI
 ```
 
 - **No frontend framework**: the CLI uses Node built-ins only; runtime dependencies are `ws`, `@lydell/node-pty` (prebuilt native module), and `playwright-core` (reuses a system browser for automation, no bundled Chromium).
@@ -65,6 +65,29 @@ npm install -g @vincentbanana/banana-gui && banana-gui   # or install the standa
 The GUI shares the same core (agent loop, tools, permissions, slash commands) and the same `~/.banana/config.json`. The interface supports Chinese and English via Settings → Appearance.
 
 It includes session management and export (Markdown / JSON), a `/` command palette, `@` file completion, a workspace file panel, tool output details, Plan/Build switching, a task dock, three theme modes, API key and search settings, an embedded terminal, a built-in browser, agent browser/desktop control, a server-side message queue, file attachments, and image / audio / video preview.
+
+### Agent control
+
+- **Browser automation**: navigate, read, click, type, scroll, screenshot, download, upload, and run JS; discovers an installed Chromium browser instead of bundling one
+- **App control**: switch tabs, switch models, create sessions, enqueue messages, send messages on your behalf
+- **Desktop control**: list/focus/close windows, mouse clicks, keyboard input, scrolling, launch apps, read UI controls, clipboard
+- **Audit**: the Control dock lists recent tool operations, status, and duration
+- **Screenshot quota**: keeps the latest 20 files / 100 MB and prunes the oldest automatically
+
+### Secure defaults
+
+| Action | Default |
+|---|---|
+| Browser / app control | allow |
+| Desktop actions | confirm each time |
+| Clipboard | deny |
+| Download / upload / JS / send messages | confirm each time |
+| Browser login / payment / delete / form submit | always confirm |
+
+- The automation browser uses an isolated profile and does not reuse your daily cookies
+- Desktop tools refuse to operate BananaGUI's own windows
+- Stop aborts the turn and closes the automation browser
+- Desktop automation cannot operate UAC / elevated windows; macOS needs Accessibility permission, Linux needs `wmctrl` / `xdotool` / ImageMagick
 
 The desktop build uses a native webview, so web video and site logins work:
 
