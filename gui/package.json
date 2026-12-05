@@ -27,9 +27,9 @@
     "electron"
   ],
   "scripts": {
-    "sync": "node ../scripts/sync-gui.mjs",
+    "sync": "node ../scripts/gui-sync.mjs",
     "test": "node test/gui-package.test.mjs",
-    "prepublishOnly": "npm run sync && node ../scripts/check-gui-sync.mjs && node test/gui-package.test.mjs",
+    "prepublishOnly": "npm run sync && node ../scripts/gui-check.mjs && node test/gui-package.test.mjs",
     "desktop": "electron desktop/main.cjs",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
