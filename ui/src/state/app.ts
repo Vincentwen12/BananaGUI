@@ -604,6 +604,7 @@ export function createAppState() {
           input: event.input,
           summary: event.summary ? String(event.summary) : undefined,
           status: 'running',
+          startedAt: Date.now(),
         });
         break;
       }

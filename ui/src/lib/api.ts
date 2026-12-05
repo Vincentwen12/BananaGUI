@@ -16,6 +16,8 @@ export interface ToolCallInfo {
   status?: 'running' | 'ok' | 'fail';
   output?: string;
   durationMs?: number;
+  /** 客户端收到 tool_start 的时间，用来实时显示耗时。 */
+  startedAt?: number;
   truncated?: boolean;
 }
 

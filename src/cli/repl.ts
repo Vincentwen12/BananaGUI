@@ -367,6 +367,17 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
     let printed = false;
     let reasoningOpen = false;
     let streamedInTool = false;
+    let toolStartedAt = 0;
+    const readTools = new Set(['read_file', 'list_dir', 'glob', 'grep']);
+    let readGroup: { count: number; startedAt: number; failed: boolean } | null = null;
+    const flushReadGroup = (): void => {
+      if (!readGroup) return;
+      const ms = Date.now() - readGroup.startedAt;
+      const took = ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
+      const label = readGroup.failed ? ui.c.red('error') : ui.c.green('ok');
+      ui.line(`  ${ui.c.dim('│')} ${label} ${ui.c.dim(`${readGroup.count} 个文件 · ${took}`)}`);
+      readGroup = null;
+    };
     session.workspace ||= config.workspace;
     session.todos ??= [];
     session.facts ??= [];
@@ -462,6 +473,7 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
           recordChange: (path, before) => recorder.record(path, before),
           onText: (chunk) => {
             clearStatus();
+            flushReadGroup();
             closeReasoning();
             if (!printed) {
               printed = true;
@@ -483,7 +495,22 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
           },
           onToolStart: (name, toolInput) => {
             trace.add('tool_start', { name, input: summarizeInput(toolInput) });
+            toolStartedAt = Date.now();
             clearStatus();
+            if (readTools.has(name)) {
+              if (!readGroup) {
+                if (printed) ui.line();
+                printed = true;
+                readGroup = { count: 0, startedAt: Date.now(), failed: false };
+                ui.line(`  ${ui.c.dim('│')} ${ui.c.dim('explored')}`);
+              }
+              readGroup.count += 1;
+              const columns = process.stdout.columns ?? 100;
+              const detail = ui.truncateDisplay(summarizeInput(toolInput), Math.max(30, columns - name.length - 8));
+              ui.line(`  ${ui.c.dim('│')}   ${ui.c.cyan(name)}${detail ? ` ${ui.c.dim(detail)}` : ''}`);
+              return;
+            }
+            flushReadGroup();
             closeReasoning();
             if (printed) ui.line();
             printed = true;
@@ -502,12 +529,23 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
           onToolEnd: (name, toolResult) => {
             trace.add('tool_end', { name, ok: toolResult.ok, display: toolResult.display ?? '' });
             clearStatus();
+            if (readTools.has(name)) {
+              if (!toolResult.ok) {
+                if (readGroup) readGroup.failed = true;
+                ui.line(ui.errorBlock(toolResult.content));
+              }
+              return;
+            }
             if (streamedInTool && !toolResult.content.endsWith('\n')) ui.line();
             streamedInTool = false;
+            const ms = toolStartedAt ? Date.now() - toolStartedAt : 0;
+            const took = ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
             if (!toolResult.ok) {
               ui.line(ui.errorBlock(toolResult.content));
             } else if (toolResult.display) {
-              ui.line(`  ${ui.c.dim('│')} ${ui.c.green('ok')} ${ui.c.dim(toolResult.display)}`);
+              ui.line(`  ${ui.c.dim('│')} ${ui.c.green('ok')} ${ui.c.dim(`${toolResult.display} · ${took}`)}`);
+            } else {
+              ui.line(`  ${ui.c.dim('│')} ${ui.c.green('ok')} ${ui.c.dim(took)}`);
             }
           },
           onNotice: (message) => {
@@ -531,7 +569,9 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
         input,
         images,
       );
+      flushReadGroup();
     } catch (error) {
+      flushReadGroup();
       clearStatus();
       busy = false;
       await trace.finish({ stopReason: 'error', error: error instanceof Error ? error.message : String(error) });

@@ -354,6 +354,7 @@ export async function runTurn(
             const cached = toolCache.get(key);
             if (cached) return cached;
             const itemTool = tools.get(item.call.name)!;
+            const startedAt = Date.now();
             const callContext = {
               ...toolContext,
               onOutput: (chunk: string, stream: 'stdout' | 'stderr') =>
@@ -365,6 +366,7 @@ export async function runTurn(
               callContext,
               permissionFor(deps.permissions, itemTool),
             );
+            item.call.durationMs = Date.now() - startedAt;
             toolCache.set(key, result);
             return result;
           }),
@@ -383,7 +385,9 @@ export async function runTurn(
         onOutput: (chunk: string, stream: 'stdout' | 'stderr') =>
           deps.onToolOutput?.(chunk, stream, call.id),
       };
+      const startedAt = Date.now();
       const toolResult = await runTool(tool, input, callContext, permissionFor(deps.permissions, tool));
+      call.durationMs = Date.now() - startedAt;
       recordResult(call, toolResult);
       await deps.onCheckpoint?.(convo);
       // 一旦发生写操作/命令，之前的只读缓存可能过期。

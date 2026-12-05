@@ -1,59 +1,22 @@
 /* ---------- Messages ---------- */
-.run-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: min(var(--chat-width), 100%);
-  margin: 0 auto;
-  padding: 8px 24px 0;
-  flex: none;
-}
-
-.run-dot {
-  width: 7px;
-  height: 7px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--brand);
-  flex: none;
-}
-
-.run-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.run-title {
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.run-detail {
-  color: var(--text-3);
-  overflow-wrap: anywhere;
-}
-
-.run-sub {
-  margin-top: 2px;
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-progress {
+.msg-progress {
   display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 45%;
+  gap: 8px;
   color: var(--text-3);
   font-size: var(--text-xs);
+  min-width: 0;
+}
+
+.msg-progress b {
+  color: var(--text-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   flex: none;
 }
 
-.run-progress-text {
-  max-width: 160px;
+.msg-progress span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

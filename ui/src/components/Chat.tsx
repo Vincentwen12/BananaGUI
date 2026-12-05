@@ -94,6 +94,15 @@ function toolLabel(name: string, zh: boolean): string {
   return zh ? item[0] : item[1];
 }
 
+function ToolOutput(props: { text?: string; running: boolean; waiting: string; empty: string }) {
+  let el: HTMLPreElement | undefined;
+  createEffect(() => {
+    props.text;
+    if (props.running && el) el.scrollTop = el.scrollHeight;
+  });
+  return <pre class="tool-output" ref={el}>{props.text ?? (props.running ? props.waiting : props.empty)}</pre>;
+}
+
 function ToolList(props: { app: AppState; calls: NonNullable<SessionMessage['toolCalls']>; live: boolean }) {
   const { t } = props.app;
   const zh = () => props.app.lang() === 'zh';
@@ -106,6 +115,18 @@ function ToolList(props: { app: AppState; calls: NonNullable<SessionMessage['too
     return -1;
   };
   const active = () => (activeIndex() >= 0 ? props.calls[activeIndex()] : undefined);
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(() => {
+    if (!active()) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    onCleanup(() => window.clearInterval(timer));
+  });
+  const elapsed = (call: NonNullable<SessionMessage['toolCalls']>[number]): string => {
+    if (call.status !== 'running') return formatDuration(call.durationMs);
+    if (!call.startedAt) return '…';
+    return formatDuration(now() - call.startedAt);
+  };
   return (
     <details class="tools" open={Boolean(active()) || failed() > 0}>
       <summary class="tools-head">
@@ -135,14 +156,14 @@ function ToolList(props: { app: AppState; calls: NonNullable<SessionMessage['too
                 <span class={`tool-dot ${call().status ?? 'ok'}`} />
                 <span class="tool-name" title={call().name}>{label(call().name)}</span>
                 <span class="tool-summary">{call().summary ?? ''}</span>
-                <span class="tool-time">{call().status === 'running' ? '…' : formatDuration(call().durationMs)}</span>
+                <span class="tool-time">{elapsed(call())}</span>
               </summary>
-              <Show
-                when={call().output}
-                fallback={<div class="tool-output">{call().status === 'running' ? t().waitingOutput : t().noOutput}</div>}
-              >
-                <pre class="tool-output">{call().output}</pre>
-              </Show>
+              <ToolOutput
+                text={call().output}
+                running={call().status === 'running'}
+                waiting={t().waitingOutput}
+                empty={t().noOutput}
+              />
             </details>
           )}
         </Index>
@@ -153,6 +174,21 @@ function ToolList(props: { app: AppState; calls: NonNullable<SessionMessage['too
 
 function Message(props: { app: AppState; message: SessionMessage; live: boolean; index: number }) {
   const { t } = props.app;
+  const progress = () => {
+    const todos = props.app.state.session?.todos ?? [];
+    if (todos.length) {
+      const done = todos.filter((item) => item.status === 'done').length;
+      const current =
+        todos.find((item) => item.status === 'in_progress') ?? todos.find((item) => item.status === 'pending');
+      return { done, total: todos.length, text: current?.text ?? '' };
+    }
+    const items = props.app.state.session?.plan?.items ?? [];
+    if (items.length) {
+      const done = items.filter((item) => item.status === 'done').length;
+      return { done, total: items.length, text: items.find((item) => item.status !== 'done')?.text ?? '' };
+    }
+    return null;
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(props.message.content ?? '');
@@ -171,6 +207,27 @@ function Message(props: { app: AppState; message: SessionMessage; live: boolean;
             <Icon name="leaf" />
             <span>Banana</span>
           </div>
+          <Show when={props.live && progress()}>
+            {(item) => (
+              <div class="msg-progress">
+                <b>{item().done}/{item().total}</b>
+                <span title={item().text}>{item().text}</span>
+              </div>
+            )}
+          </Show>
+          <Show
+            when={
+              props.live &&
+              !props.message.content &&
+              !props.message.reasoning &&
+              !props.message.toolCalls?.length
+            }
+          >
+            <div class="thinking">
+              {t().thinking}
+              <Dots />
+            </div>
+          </Show>
           <Show when={props.message.reasoning}>
             <Reasoning text={props.message.reasoning!} live={props.live} zh={props.app.lang() === 'zh'} />
           </Show>
@@ -296,84 +353,8 @@ export function ChatThread(props: { app: AppState }) {
   const starters = () =>
     STARTERS.map((item) => ({ title: t()[item.title], sub: t()[item.sub] }));
 
-  const lastAssistant = createMemo(() => {
-    const list = messages();
-    for (let i = list.length - 1; i >= 0; i -= 1) {
-      if (list[i]?.role === 'assistant') return list[i];
-    }
-    return undefined;
-  });
-  const zh = () => props.app.lang() === 'zh';
-  const label = (name: string) => toolLabel(name, zh());
-  const turnCalls = () => lastAssistant()?.toolCalls ?? [];
-  const activeCall = () => {
-    const calls = turnCalls();
-    for (let i = calls.length - 1; i >= 0; i -= 1) {
-      if (calls[i]?.status === 'running') return calls[i];
-    }
-    return undefined;
-  };
-  const lastChange = () => {
-    const calls = turnCalls();
-    for (let i = calls.length - 1; i >= 0; i -= 1) {
-      const name = calls[i]?.name ?? '';
-      if (/^(write_file|edit_file|apply_patch|shell|delete_file)$/.test(name)) return calls[i];
-    }
-    return undefined;
-  };
-  const progress = () => {
-    const todos = state.session?.todos ?? [];
-    if (todos.length) {
-      const done = todos.filter((item) => item.status === 'done').length;
-      const current = todos.find((item) => item.status === 'in_progress') ?? todos.find((item) => item.status === 'pending');
-      return { done, total: todos.length, text: current?.text ?? '' };
-    }
-    const items = state.session?.plan?.items ?? [];
-    if (items.length) {
-      const done = items.filter((item) => item.status === 'done').length;
-      return { done, total: items.length, text: items.find((item) => item.status !== 'done')?.text ?? '' };
-    }
-    return null;
-  };
-  const liveReason = () => {
-    const text = lastAssistant()?.reasoning;
-    return text ? plainSummary(summaryOf(text, true), 80) : '';
-  };
-
   return (
     <>
-      <Show when={state.running}>
-        <div class="run-strip">
-          <span class="run-dot" />
-          <div class="run-copy">
-            <div class="run-title">
-              {activeCall()
-                ? `${zh() ? '正在' : 'Running '}${label(activeCall()!.name)}`
-                : t().thinking}
-              <Show when={activeCall()?.summary}>
-                <span class="run-detail"> · {activeCall()!.summary}</span>
-              </Show>
-            </div>
-            <Show when={!activeCall() && liveReason()}>
-              <div class="run-sub">{liveReason()}</div>
-            </Show>
-            <Show when={lastChange()}>
-              <div class="run-sub">
-                {t().recent}{zh() ? '：' : ': '}
-                {label(lastChange()!.name)} · {lastChange()!.summary ?? ''}
-              </div>
-            </Show>
-          </div>
-          <Show when={progress()}>
-            {(item) => (
-              <div class="run-progress" title={item().text}>
-                <span>{item().done}/{item().total}</span>
-                <span class="run-progress-text">{item().text}</span>
-              </div>
-            )}
-          </Show>
-        </div>
-      </Show>
       <div
         class="thread"
         ref={thread}

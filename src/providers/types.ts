@@ -15,6 +15,8 @@ export interface ToolCall {
   id: string;
   name: string;
   input: unknown;
+  /** 工具执行耗时，持久化后刷新页面仍能显示。 */
+  durationMs?: number;
 }
 
 /** 统一的内部消息格式，所有 provider 都以它为输入输出。 */
