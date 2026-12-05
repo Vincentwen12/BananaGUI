@@ -116,13 +116,14 @@ export class SessionStore {
     await mkdir(this.dir, { recursive: true });
   }
 
-  create(title = '新对话'): Session {
+  create(title = '新对话', workspace?: string): Session {
     const now = new Date().toISOString();
     return {
       id: newSessionId(),
       title,
       createdAt: now,
       updatedAt: now,
+      ...(workspace ? { workspace } : {}),
       messages: [],
       todos: [],
       facts: [],
@@ -207,13 +208,19 @@ export class SessionStore {
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   }
 
+  /** 只返回真正聊过的会话，和 GUI 侧栏、CLI /list 的序号保持一致。 */
+  async listVisible(): Promise<SessionSummary[]> {
+    return (await this.list()).filter((item) => item.turns > 0);
+  }
+
   /** 支持 id 前缀、序号（/use 3）或标题模糊匹配。 */
   async find(query: string): Promise<Session | null> {
     const sessions = await this.list();
+    const visible = sessions.filter((item) => item.turns > 0);
     const needle = query.trim().toLowerCase();
     if (!needle) return null;
 
-    const byIndex = /^\d+$/.test(needle) ? sessions[Number(needle) - 1] : undefined;
+    const byIndex = /^\d+$/.test(needle) ? visible[Number(needle) - 1] : undefined;
     const candidates = [byIndex, ...sessions].filter((item): item is SessionSummary => Boolean(item));
     const match =
       candidates.find((item) => item.id.toLowerCase() === needle) ??

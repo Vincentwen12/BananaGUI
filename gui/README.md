@@ -54,9 +54,10 @@ banana-gui --cwd D:/project
 
 ### 内置终端
 
-- CMD / PowerShell 5 / PowerShell 7 / WSL / Git Bash
-- 行编辑：退格、粘贴、Ctrl+C
-- UTF-8、列宽自适应、无横向滚动
+- shell 列表按系统适配：Windows 为 CMD / PowerShell 5 / PowerShell 7 / WSL / Git Bash；macOS / Linux 为 zsh / bash / fish / sh / pwsh
+- 行编辑：退格（中文按两格擦除）、粘贴、Ctrl+C
+- PowerShell 兼容提示符与当前目录，命令执行后自动回到提示符
+- 使用 xterm FitAddon 精确计算行列，拖动面板或切换窗口后自动重排
 
 ### 内置浏览器
 
@@ -89,9 +90,13 @@ banana-gui --cwd D:/project
 
 **桌面控制**
 
-- 窗口枚举 / 聚焦 / 最小化 / 关闭
-- 鼠标点击、拖拽、滚轮
-- 键盘输入、组合键
+- Windows 默认在独立隐藏桌面运行：应用窗口和截图都不会出现在用户当前桌面，可在「设置 → 权限 → 桌面隔离」关闭
+- Linux 可开启桌面隔离，使用 Xvfb 虚拟显示；需要 `xvfb`、`openbox`、`wmctrl`、`xdotool`、ImageMagick
+- macOS 没有系统级隐藏桌面，桌面操作仍在当前桌面执行；需要完全隔离请使用虚拟机或独立用户会话
+- 窗口枚举 / 聚焦 / 关闭；自身窗口标记为 `self=true` 并拒绝操作
+- 鼠标点击、滚轮
+- 键盘输入、组合键（`ctrl+c`、`alt+f4`、`enter` 等统一写法）
+- Windows 支持中文输入与对话框控件，并在独立桌面执行；macOS 使用辅助功能 API；Linux 使用 `wmctrl` / `xdotool`
 - 启动应用、读取可访问性控件
 - 剪贴板读写（默认禁止）
 - 截图配额：最近 20 张 / 100 MB，自动清理
@@ -112,11 +117,11 @@ banana-gui --cwd D:/project
 - 停止按钮会中止回合、关闭自动化浏览器
 - 桌面自动化无法操作 UAC / 管理员窗口
 
-平台要求：
+平台适配：
 
-- Windows：开箱可用
-- macOS：桌面控制需要辅助功能授权
-- Linux：桌面控制需要 `wmctrl`、`xdotool`、ImageMagick
+- Windows：开箱可用，自绘标题栏与窗口按钮
+- macOS：原生交通灯、隐藏式标题栏、标准编辑菜单（⌘C / ⌘V / ⌘Z）；桌面控制需要辅助功能授权，暂不支持隐藏桌面
+- Linux：自绘窗口按钮，字体回退到 Noto / DejaVu；桌面控制可选 Xvfb 独立显示；控件树不可用时改用截图 + 坐标
 
 ## 搜索
 

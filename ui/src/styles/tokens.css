@@ -53,8 +53,9 @@
   --code-bg: #f5f5f2;
 
   --font: 'Nunito Sans', 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC',
-    'HarmonyOS Sans SC', sans-serif;
-  --mono: 'Geist Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    'Noto Sans SC', 'Noto Sans CJK SC', 'HarmonyOS Sans SC', 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono',
+    'Liberation Mono', 'Noto Sans Mono', monospace;
 
   --text-xs: 11px;
   --text-sm: 12px;

@@ -7,9 +7,9 @@ const STATUS_LABEL: Record<TodoItem['status'], string> = {
 };
 
 const STATUS_MARK: Record<TodoItem['status'], string> = {
-  pending: '☐',
-  in_progress: '◐',
-  done: '☑',
+  pending: '[ ]',
+  in_progress: '[>]',
+  done: '[x]',
 };
 
 export function formatTodos(items: TodoItem[]): string {

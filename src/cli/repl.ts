@@ -134,7 +134,9 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
     : null;
 
   const prompt = (): string =>
-    `${ui.c.magenta('🍌')} ${ui.c.bold(ui.truncateDisplay(session.title, 28))} ${ui.c.dim(`[${provider.name}/${provider.model}]`)}${pendingImages.length ? ui.c.yellow(` [+${pendingImages.length} 图]`) : ''} ${ui.c.magenta('›')} `;
+    `${ui.c.yellow('banana')} ${ui.c.dim('·')} ${ui.c.dim(session.mode === 'plan' ? 'plan' : 'build')}${
+      pendingImages.length ? ui.c.yellow(` · +${pendingImages.length} 图`) : ''
+    } ${ui.c.yellow('›')} `;
 
   const saveSession = async (): Promise<void> => {
     await store.save(session);
@@ -222,9 +224,11 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
       return answer === 'y' || answer === 'yes' || answer === '是';
     },
     setSession: (next) => {
+      next.workspace ||= config.workspace;
       session = next;
     },
     setSessionAndSave: async (next) => {
+      next.workspace ||= config.workspace;
       session = next;
       await saveSession();
     },
@@ -322,31 +326,36 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
       return false;
     }
     if (!rl) return false;
-    const kindLabel = kind === 'shell' ? '执行命令' : kind === 'write' ? '写文件' : '访问网络';
-    const icon = kind === 'shell' ? ui.c.yellow('⚡') : kind === 'write' ? ui.c.yellow('✏️') : ui.c.yellow('🌐');
-    const header = `${icon} ${ui.c.bold('需要确认')} ${ui.c.dim(kindLabel)}`;
+    const kindLabels: Record<ApprovalKind, string> = {
+      never: '无需确认',
+      write: '写文件',
+      shell: '执行命令',
+      network: '访问网络',
+      browser: '浏览器操作',
+      app: '应用控制',
+      desktop: '桌面操作',
+      clipboard: '剪贴板',
+      control: '危险操作',
+    };
     const columns = process.stdout.columns ?? 100;
-    const oneLine = `${header} ${summary} ${ui.c.dim('[Y/n]')} `;
-
-    const printPreview = (text: string): void => {
-      const lines = text.split('\n');
+    const width = Math.max(36, columns - 2);
+    ui.line(
+      `${ui.c.yellow('┌')} ${ui.c.bold('需要确认')} ${ui.c.dim('·')} ${ui.c.dim(kindLabels[kind] ?? kind)}`,
+    );
+    ui.line(`${ui.c.yellow('│')} ${ui.c.bold(ui.truncateDisplay(summary, width - 2))}`);
+    if (preview) {
+      const lines = preview.split('\n');
       const max = 40;
       for (const raw of lines.slice(0, max)) {
         const painted = raw.startsWith('+') ? ui.c.green(raw) : raw.startsWith('-') ? ui.c.red(raw) : ui.c.dim(raw);
-        ui.line(`  ${ui.truncateDisplay(painted, columns - 4)}`);
+        ui.line(`${ui.c.yellow('│')} ${ui.truncateDisplay(painted, width - 2)}`);
       }
-      if (lines.length > max) ui.line(ui.c.dim(`  …（还有 ${lines.length - max} 行）`));
-    };
-
-    let answer: string;
-    if (preview || ui.displayWidth(oneLine) > columns - 2) {
-      ui.line(`${header} ${ui.c.dim('[Y/n]')}`);
-      ui.line(`  ${ui.c.bold(summary)}`);
-      if (preview) printPreview(preview);
-      answer = (await askWithAbort(`  ${ui.c.dim('允许吗？')} `)).trim().toLowerCase();
-    } else {
-      answer = (await askWithAbort(oneLine)).trim().toLowerCase();
+      if (lines.length > max) {
+        ui.line(`${ui.c.yellow('│')} ${ui.c.dim(`…（还有 ${lines.length - max} 行）`)}`);
+      }
     }
+    ui.line(`${ui.c.yellow('└')} ${ui.c.dim('允许执行？')} ${ui.c.dim('[y/N]')}`);
+    const answer = (await askWithAbort(`${ui.c.dim('  › ')}`)).trim().toLowerCase();
     if (answer === '__aborted__') return false;
     return answer === '' || answer === 'y' || answer === 'yes' || answer === '是';
   };
@@ -358,6 +367,7 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
     let printed = false;
     let reasoningOpen = false;
     let streamedInTool = false;
+    session.workspace ||= config.workspace;
     session.todos ??= [];
     session.facts ??= [];
     session.unknowns ??= [];
@@ -466,7 +476,8 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
               if (printed) ui.line();
               printed = true;
               reasoningOpen = true;
-              ui.line(ui.c.dim('· 思考中…'));
+              ui.line(ui.c.dim('  思考中'));
+              ui.write(ui.c.dim('  '));
             }
             ui.write(ui.c.dim(chunk));
           },
@@ -494,9 +505,9 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
             if (streamedInTool && !toolResult.content.endsWith('\n')) ui.line();
             streamedInTool = false;
             if (!toolResult.ok) {
-              ui.line(`  ${ui.errorBlock(toolResult.content)}`);
+              ui.line(ui.errorBlock(toolResult.content));
             } else if (toolResult.display) {
-              ui.line(`  ${ui.c.green('✓')} ${ui.c.dim(toolResult.display)}`);
+              ui.line(`  ${ui.c.dim('│')} ${ui.c.green('ok')} ${ui.c.dim(toolResult.display)}`);
             }
           },
           onNotice: (message) => {
@@ -589,7 +600,7 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
     if (todosAfter !== todosBefore && session.todos?.length) {
       ui.line(ui.c.bold('任务清单'));
       for (const todo of session.todos) {
-        const mark = todo.status === 'done' ? ui.c.green('☑') : todo.status === 'in_progress' ? ui.c.yellow('◐') : ui.c.gray('☐');
+        const mark = todo.status === 'done' ? ui.c.green('[x]') : todo.status === 'in_progress' ? ui.c.yellow('[>]') : ui.c.gray('[ ]');
         ui.line(`  ${mark} ${todo.text}`);
       }
     }

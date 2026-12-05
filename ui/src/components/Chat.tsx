@@ -46,8 +46,13 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   edit_file: ['修改文件', 'Edit file'],
   apply_patch: ['修改文件', 'Patch file'],
   delete_file: ['删除文件', 'Delete file'],
+  list_dir: ['浏览目录', 'List folder'],
   list_files: ['浏览目录', 'List folder'],
+  glob: ['查找文件', 'Find files'],
+  grep: ['搜索内容', 'Search text'],
   search_files: ['搜索文件', 'Search files'],
+  memory_read: ['读取记忆', 'Read memory'],
+  memory_write: ['写入记忆', 'Write memory'],
   shell: ['运行命令', 'Run command'],
   web_search: ['联网搜索', 'Web search'],
   web_fetch: ['读取网页', 'Fetch page'],
@@ -56,19 +61,31 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   browser_click: ['点击页面', 'Click page'],
   browser_type: ['输入内容', 'Type on page'],
   browser_screenshot: ['网页截图', 'Screenshot page'],
+  browser_show: ['显示浏览器', 'Show browser'],
+  browser_hide: ['隐藏浏览器', 'Hide browser'],
+  browser_download: ['下载文件', 'Download file'],
+  browser_upload: ['上传文件', 'Upload file'],
+  browser_eval: ['执行页面脚本', 'Run page script'],
   desktop_windows: ['查看窗口', 'List windows'],
+  desktop_focus: ['切换窗口', 'Focus window'],
   desktop_ui: ['读取控件', 'Read controls'],
+  desktop_scroll: ['滚动窗口', 'Scroll window'],
+  desktop_clipboard: ['读写剪贴板', 'Clipboard'],
   desktop_click: ['点击界面', 'Click UI'],
   desktop_type: ['输入内容', 'Type text'],
   desktop_key: ['发送按键', 'Send keys'],
   desktop_screenshot: ['桌面截图', 'Screenshot desktop'],
   desktop_launch: ['启动应用', 'Launch app'],
   desktop_close: ['关闭窗口', 'Close window'],
+  app_state: ['读取应用状态', 'App state'],
   app_open: ['切换面板', 'Open panel'],
   app_switch_model: ['切换模型', 'Switch model'],
   app_new_session: ['新建会话', 'New chat'],
   app_enqueue_message: ['加入队列', 'Queue message'],
+  app_send_message: ['代发消息', 'Send message'],
   todo_write: ['更新任务', 'Update tasks'],
+  todo_read: ['读取任务', 'Read tasks'],
+  ui_audit: ['检查界面', 'Audit UI'],
 };
 
 function toolLabel(name: string, zh: boolean): string {
@@ -259,6 +276,11 @@ export function ChatThread(props: { app: AppState }) {
     requestAnimationFrame(() => toBottom());
   });
 
+  // 新一轮开始（含队列里的下一轮）时，即使上一轮结束后视图被撑开，也回到最新。
+  createEffect(() => {
+    if (state.running) requestAnimationFrame(() => toBottom());
+  });
+
   onMount(() => {
     if (!inner) return;
     const observer = new ResizeObserver(() => {
@@ -434,7 +456,14 @@ export function ChatThread(props: { app: AppState }) {
                   <h3>{t().plan}</h3>
                   <span class="spacer" />
                   <span class={`tag ${plan()!.status === 'approved' ? 'ok' : 'warn'}`}>
-                    {plan()!.status === 'pending' ? '等待批准' : '已批准'}
+                    {plan()!.status === 'pending'
+                      ? '等待批准'
+                      : (() => {
+                          const todos = state.session?.todos ?? [];
+                          if (todos.length && todos.every((item) => item.status === 'done')) return '已完成';
+                          if (todos.some((item) => item.status === 'done' || item.status === 'in_progress')) return '执行中';
+                          return '已批准';
+                        })()}
                   </span>
                 </header>
                 <Show when={plan()!.summary}>
@@ -443,13 +472,22 @@ export function ChatThread(props: { app: AppState }) {
                 <Show when={plan()!.items?.length}>
                   <ol class="plan-items">
                     <For each={plan()!.items}>
-                      {(item, index) => (
-                        <li class="plan-item">
-                          <span class="plan-index">{String(index() + 1).padStart(2, '0')}</span>
-                          <span class="plan-text">{item.text}</span>
-                          <span class="plan-state">{item.status === 'done' ? '完成' : '待办'}</span>
-                        </li>
-                      )}
+                      {(item, index) => {
+                        const status = () => {
+                          if (plan()!.status !== 'approved') return item.status;
+                          const todos = state.session?.todos ?? [];
+                          return (todos.find((todo) => todo.text === item.text) ?? todos[index()])?.status ?? item.status;
+                        };
+                        return (
+                          <li class={`plan-item ${status()}`}>
+                            <span class="plan-index">{String(index() + 1).padStart(2, '0')}</span>
+                            <span class="plan-text">{item.text}</span>
+                            <span class="plan-state">
+                              {status() === 'done' ? '完成' : status() === 'in_progress' ? '进行中' : '待办'}
+                            </span>
+                          </li>
+                        );
+                      }}
                     </For>
                   </ol>
                 </Show>

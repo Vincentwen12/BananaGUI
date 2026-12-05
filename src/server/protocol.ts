@@ -77,6 +77,7 @@ export interface GuiInfo {
   };
   showReasoning: boolean;
   allowOutsideWorkspace: boolean;
+  desktopIsolation: boolean;
   maxSteps: number;
   maxContextChars: number;
   uiGuard: string;
@@ -88,6 +89,9 @@ export interface GuiInfo {
   tools: PublicTool[];
   commands: typeof GUI_COMMANDS;
   terminal: { available: boolean };
+  platform: NodeJS.Platform;
+  shells: Array<{ id: string; label: string }>;
+  defaultShell: string;
   isDesktop: boolean;
 }
 
@@ -129,6 +133,7 @@ export interface SettingsPatch {
   search?: Partial<AppConfig['search']> & { tavilyKey?: string; braveKey?: string; clearTavily?: boolean; clearBrave?: boolean };
   showReasoning?: boolean;
   allowOutsideWorkspace?: boolean;
+  desktopIsolation?: boolean;
   maxSteps?: number;
   maxContextChars?: number;
   uiGuard?: 'off' | 'warn' | 'enforce';

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme } = require('electron');
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -37,15 +37,17 @@ async function start() {
     isDesktop: true,
   });
 
+  const isMac = process.platform === 'darwin';
   const window = new BrowserWindow({
     width: 1283,
     height: 814,
     minWidth: 920,
     minHeight: 620,
     show: false,
-    frame: false,
-    titleBarStyle: 'hidden',
-    backgroundColor: '#0d0d0d',
+    frame: !isMac,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(isMac ? { trafficLightPosition: { x: 14, y: 17 } } : {}),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0f0e' : '#f7f7f5',
     title: 'BananaGUI',
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -93,8 +95,48 @@ ipcMain.handle('banana:select-directory', async () => {
   return result.filePaths[0];
 });
 
+function buildMenu() {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+    return;
+  }
+  // macOS 没有菜单就没有 ⌘C/⌘V/⌘Z，输入框会失效，必须保留标准编辑菜单。
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: app.name,
+        submenu: [
+          { role: 'about' },
+          { type: 'separator' },
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          { type: 'separator' },
+          { role: 'quit' },
+        ],
+      },
+      {
+        label: 'Edit',
+        submenu: [
+          { role: 'undo' },
+          { role: 'redo' },
+          { type: 'separator' },
+          { role: 'cut' },
+          { role: 'copy' },
+          { role: 'paste' },
+          { role: 'selectAll' },
+        ],
+      },
+      {
+        label: 'Window',
+        submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }],
+      },
+    ]),
+  );
+}
+
 app.whenReady().then(async () => {
-  Menu.setApplicationMenu(null);
+  buildMenu();
   try {
     await start();
   } catch (error) {
@@ -107,5 +149,5 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-  app.quit();
+  if (process.platform !== 'darwin') app.quit();
 });

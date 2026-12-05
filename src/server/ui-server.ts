@@ -1006,7 +1006,9 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
     }
     wss.handleUpgrade(request, socket, head, (ws) => {
       if (url.pathname === '/terminal') {
-        void attachTerminal(ws, state, url.searchParams.get('shell') ?? undefined);
+        const cols = Number(url.searchParams.get('cols')) || undefined;
+        const rows = Number(url.searchParams.get('rows')) || undefined;
+        void attachTerminal(ws, state, url.searchParams.get('shell') ?? undefined, cols, rows);
         return;
       }
       wss.emit('connection', ws, request);
@@ -1092,7 +1094,6 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
               const active = state.activeTurn;
               active.controller.abort();
               for (const approval of [...state.pendingApprovals.values()]) approval.resolve(false);
-              broadcast({ type: 'notice', message: '已请求中断当前回合。', level: 'warn' });
               // 个别工具或上游流可能不响应 abort，超时后强制释放回合。
               setTimeout(() => {
                 if (state.activeTurn?.turnId !== active.turnId) return;

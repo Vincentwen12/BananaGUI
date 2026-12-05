@@ -21,8 +21,8 @@
 - **官方搜索**：各家 native 搜索优先，Brave / Tavily 降级
 - **终端 + 图形界面**：同一套 agent 内核，浏览版和 Electron 桌面版
 - **过程可见**：运行条实时显示当前动作、工具参数、文件/命令改动和计划进度
-- **GUI 内置**：终端（CMD / PowerShell / WSL / Git Bash）、浏览器、文件预览、图片/音频/视频、消息队列、附件
-- **Agent 控制**：浏览器自动化、应用页签/模型/队列控制、Windows 桌面鼠标键盘与窗口操作
+- **GUI 内置**：终端（Windows：CMD / PowerShell / WSL / Git Bash；macOS / Linux：zsh / bash / fish / sh）、浏览器、文件预览、图片/音频/视频、消息队列、附件
+- **Agent 控制**：浏览器自动化、应用页签/模型/队列控制、Windows / macOS / Linux 桌面鼠标键盘与窗口操作；Windows 使用隐藏桌面、Linux 可开启 Xvfb 隔离，不打扰当前桌面
 - **安全**：分级权限、敏感操作确认、独立浏览器 profile、截图配额、控制审计页
 - **本地优先**：服务只监听 127.0.0.1，配置和会话保存在本机
 
@@ -47,7 +47,7 @@
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.12.4 · 终端 + 图形界面
+          BananaCLI v0.13.0 · 终端 + 图形界面
 ```
 
 - **无前端框架依赖**：CLI 只用 Node 内置模块；运行时依赖 `ws`（GUI/终端 WebSocket）、`@lydell/node-pty`（预编译原生模块）和 `playwright-core`（复用系统浏览器做自动化，不下载 Chromium）。
@@ -115,7 +115,7 @@ banana-gui-desktop
 | --- | --- | --- |
 | Windows 10/11 | ✅ | PowerShell / Windows Terminal；`shell` 工具走 `cmd.exe`，超时用 `taskkill /T` 杀进程树 |
 | macOS 12+ | ✅ | `shell` 走 `/bin/sh`，超时按进程组杀 |
-| Linux (glibc/musl) | ✅ | 同上；终端使用 `@lydell/node-pty` 预编译模块 |
+| Linux (glibc/musl) | ✅ | 同上；终端使用兼容行编辑模式，不需要原生 PTY；桌面控制可开启 Xvfb 隔离桌面，需要 `xvfb` / `openbox` / `wmctrl` / `xdotool` / ImageMagick |
 | WSL | ✅ | 装在 WSL 里就是 Linux 行为（推荐，脚本兼容性最好） |
 
 要求：**Node.js >= 20**（推荐 22 LTS 或 24）。`npm install -g @vincentbanana/bananacli` 会创建 `banana` 命令；GUI 包会创建 `banana-gui`。
@@ -219,7 +219,7 @@ banana "帮我跑一下测试"      单轮任务模式（不进入对话）
 | `/setup` | 会话内重新配置 provider / 模型 / key |
 | `/image <路径\|clear>` | 给下一条消息附加图片（png/jpg/gif/webp） |
 | `/tools [名\|all]` | 查看或启停工具（含插件工具） |
-| `/perm <shell\|write\|network> <ask\|allow\|deny>` | 权限策略 |
+| `/perm <shell\|write\|network\|browser\|app\|desktop\|clipboard\|control> <ask\|allow\|deny>` | 权限策略 |
 | `/compact` | 手动压缩上下文 |
 | `/cwd [路径]` | 查看/切换工作目录 |
 | `/system [文本]` | 查看/替换系统提示词 |
@@ -422,7 +422,7 @@ src/                  CLI 内核
   providers/          OpenAI / Anthropic 协议、SSE、定价
   agent/              agent 循环、上下文压缩
   tools/              文件 / 命令 / 网络 / 任务清单 / 插件
-  server/             GUI 本地服务、终端 PTY
+  server/             GUI 本地服务、兼容终端
   session/            会话落盘、备份与 /undo
   cli/                REPL、slash 命令、补全、配置向导、终端输出
   ui/                浏览器界面（SolidJS + Vite，模块化组件与设计令牌）

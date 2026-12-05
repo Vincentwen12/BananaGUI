@@ -85,6 +85,37 @@ async function minimize(target: Page): Promise<void> {
   }
 }
 
+type WindowState = 'normal' | 'minimized' | 'maximized' | 'fullscreen';
+
+async function getWindowState(target: Page): Promise<WindowState | null> {
+  try {
+    const session = await target.context().newCDPSession(target);
+    const info = (await session.send('Browser.getWindowForTarget')) as { windowId?: number };
+    if (!info.windowId) return null;
+    const bounds = (await session.send('Browser.getWindowBounds', {
+      windowId: info.windowId,
+    })) as { bounds?: { windowState?: WindowState } };
+    return bounds.bounds?.windowState ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function setWindowState(target: Page, state: WindowState): Promise<void> {
+  try {
+    const session = await target.context().newCDPSession(target);
+    const info = (await session.send('Browser.getWindowForTarget')) as { windowId?: number };
+    if (info.windowId) {
+      await session.send('Browser.setWindowBounds', {
+        windowId: info.windowId,
+        bounds: { windowState: state },
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 async function launch(): Promise<Page> {
   if (page && !page.isClosed()) return page;
   if (browser?.isConnected()) {
@@ -377,9 +408,31 @@ const browserScreenshot: Tool = {
   async run(input): Promise<ToolResult> {
     const p = await ensure();
     await mkdir(SHOTS, { recursive: true });
-    const buffer = await p.screenshot({ fullPage: Boolean(input.fullPage) });
+    const fullPage = Boolean(input.fullPage);
+    let buffer: Buffer;
+    let note = '';
+    // 最小化窗口做整页截图会卡住，临时恢复窗口，截完再最小化。
+    const previousState = fullPage ? await getWindowState(p) : null;
+    if (fullPage && previousState && previousState !== 'normal') {
+      await setWindowState(p, 'normal');
+      await p.waitForTimeout(200);
+    }
+    try {
+      buffer = await p.screenshot({ fullPage, timeout: 45_000 });
+    } catch (error) {
+      if (!fullPage) {
+        return fail(`截图失败：${error instanceof Error ? error.message : String(error)}`);
+      }
+      // 长页面 / 懒加载页面整页截图仍可能超时，退回视口截图，别让任务直接失败。
+      buffer = await p.screenshot({ fullPage: false, timeout: 20_000 });
+      note = '（整页截图超时，已改为视口截图）';
+    } finally {
+      if (previousState && previousState !== 'normal') {
+        await setWindowState(p, previousState);
+      }
+    }
     const file = await saveScreenshot(buffer, { prefix: 'browser' });
-    return ok(`截图已保存：${file}`);
+    return ok(`截图已保存：${file}${note}`);
   },
 };
 

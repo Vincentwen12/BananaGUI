@@ -90,7 +90,7 @@ const newCommand: Command = {
   usage: '/new [标题]',
   summary: '开一个新对话（当前对话已自动保存）',
   async run(args, ctx) {
-    const session = ctx.store.create(args.trim() || '新对话');
+    const session = ctx.store.create(args.trim() || '新对话', ctx.config.workspace);
     await ctx.setSessionAndSave(session);
     ui.ok(`新对话 ${ui.c.dim(session.id)}${args.trim() ? ` · ${args.trim()}` : ''}`);
   },
@@ -102,13 +102,13 @@ const listCommand: Command = {
   usage: '/list',
   summary: '列出历史对话',
   async run(_args, ctx) {
-    const sessions = await ctx.store.list();
+    const sessions = await ctx.store.listVisible();
     if (!sessions.length) return ui.hint('还没有历史对话。');
-    ui.line(ui.c.bold('  #  会话 ID            轮数  更新时间   标题'));
+    ui.line(ui.c.bold('  #  会话 ID            轮数  更新时间    标题'));
     sessions.forEach((item, index) => {
       const marker = item.id === ctx.session.id ? ui.c.green('*') : ' ';
       ui.line(
-        `${marker} ${String(index + 1).padStart(2)}  ${ui.c.cyan(item.id)}  ${String(item.turns).padStart(3)}  ${ui.padDisplay(ui.relativeTime(item.updatedAt), 9)}${ui.preview(item.title, 40)}`,
+        `${marker} ${String(index + 1).padStart(2)}  ${ui.c.cyan(item.id)}  ${String(item.turns).padStart(3)}  ${ui.padDisplay(ui.relativeTime(item.updatedAt), 10)} ${ui.preview(item.title, 40)}`,
       );
     });
     ui.hint('  用 /use <序号|id前缀|标题关键词> 切换。');
@@ -157,7 +157,7 @@ const deleteCommand: Command = {
     await ctx.clearBackups(session.id);
     ui.ok(`已删除 ${session.id}`);
     if (session.id === ctx.session.id) {
-      const replacement = ctx.store.create('新对话');
+      const replacement = ctx.store.create('新对话', ctx.config.workspace);
       await ctx.setSessionAndSave(replacement);
       ui.hint('  当前对话已清空并切换到新对话。');
     }
@@ -204,7 +204,7 @@ const sessionCommand: Command = {
     }
     if (ctx.session.todos?.length) {
       lines.push(
-        `${ui.c.bold('任务')}    ${ctx.session.todos.map((todo) => `${todo.status === 'done' ? '☑' : todo.status === 'in_progress' ? '◐' : '☐'} ${todo.text}`).join('；')}`,
+        `${ui.c.bold('任务')}    ${ctx.session.todos.map((todo) => `${todo.status === 'done' ? '[x]' : todo.status === 'in_progress' ? '[>]' : '[ ]'} ${todo.text}`).join('；')}`,
       );
     }
     ui.line(lines.join('\n'));
@@ -284,30 +284,42 @@ const modelCommand: Command = {
   },
 };
 
+const PERMISSION_KEYS = [
+  'shell',
+  'write',
+  'network',
+  'browser',
+  'app',
+  'desktop',
+  'clipboard',
+  'control',
+] as const;
+type PermissionKey = (typeof PERMISSION_KEYS)[number];
+
 const permCommand: Command = {
   name: 'perm',
   usage: '/perm <类别> <模式>',
-  summary: '设置工具权限策略（shell / write / network）',
+  summary: '设置工具权限策略（shell / write / network / browser / app / desktop / clipboard / control）',
   async run(args, ctx) {
     const parts = args.trim().split(/\s+/);
     if (parts.length === 0 || !parts[0]) {
       ui.line(ui.c.bold('当前权限'));
-      for (const key of ['shell', 'write', 'network'] as const) {
-        ui.line(`  ${ui.c.cyan(key.padEnd(8))}${ctx.config.permissions[key]}`);
+      for (const key of PERMISSION_KEYS) {
+        ui.line(`  ${ui.c.cyan(key.padEnd(10))}${ctx.config.permissions[key]}`);
       }
       ui.hint('  ask = 每次询问，allow = 直接执行，deny = 禁止。设置后写入 ~/.banana/config.json。');
       return;
     }
     const [category, mode] = parts as [string, string];
-    if (!['shell', 'write', 'network'].includes(category)) {
-      ui.error('类别只能是 shell / write / network。');
+    if (!PERMISSION_KEYS.includes(category as PermissionKey)) {
+      ui.error(`类别只能是 ${PERMISSION_KEYS.join(' / ')}。`);
       return;
     }
     if (!mode || !['ask', 'allow', 'deny'].includes(mode)) {
       ui.error('模式只能是 ask / allow / deny。');
       return;
     }
-    ctx.config.permissions[category as 'shell' | 'write' | 'network'] = mode as 'ask' | 'allow' | 'deny';
+    ctx.config.permissions[category as PermissionKey] = mode as 'ask' | 'allow' | 'deny';
     await saveConfig(ctx.config);
     ui.ok(`${category} 权限已设为 ${mode}`);
   },
@@ -330,7 +342,7 @@ const toolsCommand: Command = {
         const marker = on ? ui.c.green('*') : ' ';
         const permission = on ? permissionFor(ctx.config.permissions, tool) : '—';
         ui.line(
-          `${marker} ${ui.c.cyan(ui.padDisplay(tool.name, 14))}${ui.c.dim(ui.padDisplay(`[${tool.approval}/${permission}]`, 20))}${ui.truncateDisplay(tool.description, 70)}`,
+          `${marker} ${ui.c.cyan(ui.padDisplay(tool.name, 20))} ${ui.c.dim(ui.padDisplay(`[${tool.approval}/${permission}]`, 20))}${ui.truncateDisplay(tool.description, 70)}`,
         );
       }
       ui.hint('  /tools <名称> 切换启用状态，/tools all 全部启用。');
@@ -425,7 +437,7 @@ const verifyCommand: Command = {
     ctx.session.verification = { at: new Date().toISOString(), results };
     await ctx.saveSession();
     for (const result of results) {
-      const mark = result.ok ? ui.c.green('✓') : ui.c.red('✗');
+      const mark = result.ok ? ui.c.green('+') : ui.c.red('x');
       ui.line(`${mark} ${result.command}  ${(result.ms / 1000).toFixed(1)}s`);
       if (!result.ok) {
         const tail = result.output.split('\n').slice(-12).join('\n');

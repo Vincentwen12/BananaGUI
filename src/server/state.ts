@@ -18,6 +18,8 @@ import type { Provider } from '../providers/types.ts';
 import type { ReasoningLevel } from '../providers/reasoning.ts';
 import { SessionStore, deriveTitle, type Session, type SessionSummary } from '../session/store.ts';
 import { allTools, permissionFor } from '../tools/index.ts';
+import { defaultShellId, shellOptions } from './terminal.ts';
+import { setDesktopIsolation } from '../tools/hidden-desktop.ts';
 import { loadPluginTools } from '../tools/plugins.ts';
 import type { Tool } from '../tools/types.ts';
 import {
@@ -95,6 +97,7 @@ export class GuiState {
 
   constructor(options: GuiStateOptions) {
     this.config = options.config;
+    setDesktopIsolation(this.config.desktopIsolation !== false);
     this.store = options.store;
     this.session = options.session;
     this.provider = options.provider;
@@ -433,6 +436,10 @@ export class GuiState {
     if (typeof patch.allowOutsideWorkspace === 'boolean') {
       this.config.allowOutsideWorkspace = patch.allowOutsideWorkspace;
     }
+    if (typeof patch.desktopIsolation === 'boolean') {
+      this.config.desktopIsolation = patch.desktopIsolation;
+      setDesktopIsolation(patch.desktopIsolation);
+    }
     if (typeof patch.maxSteps === 'number' && patch.maxSteps > 0) {
       this.config.maxSteps = Math.min(500, Math.round(patch.maxSteps));
     }
@@ -596,6 +603,7 @@ export class GuiState {
       },
       showReasoning: this.config.showReasoning,
       allowOutsideWorkspace: this.config.allowOutsideWorkspace,
+      desktopIsolation: this.config.desktopIsolation,
       maxSteps: this.config.maxSteps,
       maxContextChars: this.config.maxContextChars,
       uiGuard: this.config.uiGuard ?? 'enforce',
@@ -607,6 +615,9 @@ export class GuiState {
       tools,
       commands: GUI_COMMANDS,
       terminal: { available: true },
+      platform: process.platform,
+      shells: shellOptions(),
+      defaultShell: defaultShellId(),
       isDesktop,
     };
   }

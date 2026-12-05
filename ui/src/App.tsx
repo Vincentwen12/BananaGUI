@@ -15,6 +15,13 @@ export default function App() {
   const app = createAppState();
   const { state, t } = app;
 
+  const platform = createMemo(
+    () => state.info?.platform ?? window.bananaDesktop?.platform ?? '',
+  );
+  const isMac = () => platform() === 'darwin';
+  const isDesktop = () => Boolean(state.info?.isDesktop ?? window.bananaDesktop?.isDesktop);
+  const modKey = () => (isMac() ? '⌘' : 'Ctrl');
+
   const modelLabel = createMemo(() => {
     const info = state.info;
     if (!info?.model) return '';
@@ -69,14 +76,19 @@ export default function App() {
 
   return (
     <div
-      class={`app${state.sidebarOpen ? ' sidebar-open' : ' sidebar-closed'}${state.dockOpen ? '' : ' dock-closed'}`}
+      class={`app${state.sidebarOpen ? ' sidebar-open' : ' sidebar-closed'}${state.dockOpen ? '' : ' dock-closed'}${isDesktop() ? ' desktop' : ''}${isDesktop() && isMac() ? ' mac' : ''}`}
       style={{ '--dock-width': `${state.dockWidth}px` }}
     >
       <Sidebar app={app} />
       <div class="sidebar-scrim" onClick={() => app.setState('sidebarOpen', false)} />
 
       <main class="main">
-        <header class={`topbar${state.info?.isDesktop ? ' desktop' : ''}${state.threadScrolled ? ' scrolled' : ''}`}>
+        <header
+          class={`topbar${isDesktop() ? ' desktop' : ''}${state.threadScrolled ? ' scrolled' : ''}`}
+          onDblClick={() => {
+            if (isDesktop() && !isMac()) window.bananaDesktop?.windowControl?.('maximize');
+          }}
+        >
           <Show when={!state.sidebarOpen}>
             <button class="icon-btn sm" type="button" title={t().openSidebar} aria-label={t().openSidebar} onClick={() => app.setState('sidebarOpen', true)}>
               <Icon name="sidebar" />
@@ -92,7 +104,7 @@ export default function App() {
             <span>{state.online ? t().connected : t().offline}</span>
           </span>
           <div class="topbar-actions">
-            <button class="icon-btn sm" type="button" title={`${t().commandPalette} Ctrl+K`} aria-label={t().commandPalette} onClick={() => app.setState('paletteOpen', true)}>
+            <button class="icon-btn sm" type="button" title={`${t().commandPalette} ${modKey()}+K`} aria-label={t().commandPalette} onClick={() => app.setState('paletteOpen', true)}>
               <Icon name="search" />
             </button>
             <button class="icon-btn sm terminal-quick" type="button" title={t().terminal} aria-label={t().terminal} onClick={() => app.setDock('terminal')}>
@@ -105,7 +117,7 @@ export default function App() {
               <Icon name="settings" />
             </button>
           </div>
-          <Show when={state.info?.isDesktop}>
+          <Show when={isDesktop() && !isMac()}>
             <div class="win-controls">
               <button type="button" aria-label="最小化" onClick={() => window.bananaDesktop?.windowControl?.('minimize')}>
                 <Icon name="minimize" />
@@ -207,19 +219,19 @@ export default function App() {
           <div class="settings-section">
             <h3>快捷键</h3>
             <div class="info-kv">
-              <span class="k">Ctrl K</span>
+              <span class="k">{modKey()} K</span>
               <span class="v">命令中心</span>
             </div>
             <div class="info-kv">
-              <span class="k">Ctrl N</span>
+              <span class="k">{modKey()} N</span>
               <span class="v">新会话</span>
             </div>
             <div class="info-kv">
-              <span class="k">Ctrl ,</span>
+              <span class="k">{modKey()} ,</span>
               <span class="v">设置</span>
             </div>
             <div class="info-kv">
-              <span class="k">Ctrl `</span>
+              <span class="k">{modKey()} `</span>
               <span class="v">终端</span>
             </div>
             <div class="info-kv">

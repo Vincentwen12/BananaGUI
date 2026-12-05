@@ -68,6 +68,8 @@ export interface AppConfig {
   maxSteps: number;
   maxContextChars: number;
   allowOutsideWorkspace: boolean;
+  /** Windows 桌面自动化是否放进独立桌面，避免弹到用户当前桌面。 */
+  desktopIsolation: boolean;
   /** 是否显示推理模型的思考过程（DeepSeek-R1 / Claude thinking），默认 true。 */
   showReasoning: boolean;
   /** 被停用的插件工具名（按 name 记录，文件改名不影响）。 */
@@ -277,6 +279,19 @@ function detectProvider(providers: Record<string, ProviderConfig>): string {
   return 'deepseek';
 }
 
+function linuxIsolationReady(): boolean {
+  if (process.platform !== 'linux') return false;
+  const has = (names: string[]): boolean =>
+    names.some((name) => existsSync(`/usr/bin/${name}`) || existsSync(`/usr/local/bin/${name}`));
+  return (
+    has(['Xvfb']) &&
+    has(['openbox', 'fluxbox', 'icewm', 'metacity']) &&
+    has(['wmctrl']) &&
+    has(['xdotool']) &&
+    has(['import'])
+  );
+}
+
 function defaultConfig(workspace: string): AppConfig {
   const providers = defaultProviders();
   return {
@@ -289,6 +304,7 @@ function defaultConfig(workspace: string): AppConfig {
     maxSteps: 500,
     maxContextChars: 80_000,
     allowOutsideWorkspace: false,
+    desktopIsolation: process.platform === 'win32' || linuxIsolationReady(),
     showReasoning: true,
     disabledPlugins: [],
     trustedProjects: {},

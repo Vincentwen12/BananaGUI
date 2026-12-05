@@ -23,8 +23,8 @@ Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://gith
 - **Official search**: native provider search first, Brave / Tavily fallback
 - **Terminal + GUI**: one agent core, browser build and Electron desktop build
 - **Visible progress**: a run strip shows the current action, tool arguments, recent file/command changes, and plan progress
-- **Built into the GUI**: terminal (CMD / PowerShell / WSL / Git Bash), browser, file preview, image/audio/video, message queue, attachments
-- **Agent control**: browser automation, app tab/model/queue control, Windows desktop mouse/keyboard/window actions
+- **Built into the GUI**: terminal (Windows: CMD / PowerShell / WSL / Git Bash; macOS / Linux: zsh / bash / fish / sh), browser, file preview, image/audio/video, message queue, attachments
+- **Agent control**: browser automation, app tab/model/queue control, Windows / macOS / Linux desktop mouse/keyboard/window actions; Windows uses a hidden desktop and Linux can use Xvfb isolation, so your current desktop is not disturbed
 - **Security**: tiered permissions, sensitive-action confirmation, isolated browser profile, screenshot quota, control audit page
 - **Local-first**: server binds 127.0.0.1; config and sessions stay on your machine
 
@@ -49,7 +49,7 @@ Repository: <https://github.com/Vincentwen12/BananaGUI> · Issues: <https://gith
   | |_) | (_| | | | | (_| | |_) | (_| | | | |
   |____/ \__,_|_| |_|\__,_|_.__/ \__,_|_| |_|
 
-          BananaCLI v0.12.4 · terminal + GUI
+          BananaCLI v0.13.0 · terminal + GUI
 ```
 
 - **No frontend framework**: the CLI uses Node built-ins only; runtime dependencies are `ws`, `@lydell/node-pty` (prebuilt native module), and `playwright-core` (reuses a system browser for automation, no bundled Chromium).
@@ -117,7 +117,7 @@ The look follows the same rules: warm black/white neutrals with banana yellow `#
 | --- | --- | --- |
 | Windows 10/11 | ✅ | PowerShell / Windows Terminal; `shell` uses `cmd.exe`, timeouts kill the process tree via `taskkill /T` |
 | macOS 12+ | ✅ | `shell` uses `/bin/sh`; timeouts kill the process group |
-| Linux (glibc/musl) | ✅ | Same as above; terminal uses the prebuilt `@lydell/node-pty` module |
+| Linux (glibc/musl) | ✅ | Same as above; the terminal uses compat line editing and needs no native PTY; desktop control can use an isolated Xvfb display (requires `xvfb` / `openbox` / `wmctrl` / `xdotool` / ImageMagick) |
 | WSL | ✅ | Linux behavior when installed inside WSL (recommended for script compatibility) |
 
 Requires **Node.js >= 20** (22 LTS or 24 recommended). `npm install -g @vincentbanana/bananacli` creates the `banana` command; the GUI package creates `banana-gui`.
@@ -221,7 +221,7 @@ banana "run the tests"       one-shot task (no REPL)
 | `/setup` | Reconfigure provider / model / key |
 | `/image <path\|clear>` | Attach an image (png/jpg/gif/webp) |
 | `/tools [name\|all]` | List or enable/disable tools |
-| `/perm <shell\|write\|network> <ask\|allow\|deny>` | Permission policy |
+| `/perm <shell\|write\|network\|browser\|app\|desktop\|clipboard\|control> <ask\|allow\|deny>` | Permission policy |
 | `/compact` | Compact context manually |
 | `/cwd [path]` | Show / change workspace |
 | `/system [text]` | Show / replace the system prompt |
@@ -424,7 +424,7 @@ src/                  CLI core
   providers/          OpenAI / Anthropic protocols, SSE, pricing
   agent/              agent loop and context compaction
   tools/              file / shell / web / todo / plugin tools
-  server/             local GUI server and terminal PTY
+  server/             local GUI server and compat terminal
   session/            session storage, backups, /undo
   cli/                REPL, slash commands, completion, setup wizard, terminal UI
   ui/                 browser UI (SolidJS + Vite, modular components and tokens)

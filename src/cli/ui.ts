@@ -63,20 +63,26 @@ export function line(text = ''): void {
   write(`${text}\n`);
 }
 
+const STATUS_WIDTH = 6;
+
+function status(label: string, color: (text: string) => string, text: string): void {
+  line(`  ${color(padDisplay(label, STATUS_WIDTH))}${text}`);
+}
+
 export function info(text: string): void {
-  line(c.cyan(text));
+  status('info', c.cyan, text);
 }
 
 export function ok(text: string): void {
-  line(c.green(text));
+  status('ok', c.green, text);
 }
 
 export function warn(text: string): void {
-  line(c.yellow(text));
+  status('warn', c.yellow, text);
 }
 
 export function error(text: string): void {
-  line(c.red(text));
+  status('error', c.red, text);
 }
 
 export function hint(text: string): void {
@@ -149,7 +155,8 @@ export function truncateDisplay(text: string, maxWidth: number, ellipsis = '…'
 }
 
 export function toolLine(label: string, detail: string): string {
-  return `${c.dim('│')} ${c.magenta('⏺')} ${c.bold(label)} ${c.dim(detail)}`;
+  const rendered = detail.trim();
+  return `  ${c.dim('│')} ${c.cyan(label)}${rendered ? ` ${c.dim(rendered)}` : ''}`;
 }
 
 /** 回合之间的细分隔线，让每轮对话在视觉上分成独立区块。 */
@@ -174,10 +181,16 @@ export function errorBlock(text: string, maxLines = 3, maxWidth = 300): string {
     .map((item) => item.trimEnd())
     .filter((item) => item.trim().length > 0)
     .slice(0, maxLines);
-  if (lines.length === 0) return c.red('(无输出)');
+  if (lines.length === 0) {
+    return `  ${c.dim('│')} ${c.red(padDisplay('error', STATUS_WIDTH))}${c.dim('(无输出)')}`;
+  }
   return lines
-    .map((item, index) => (index === 0 ? c.red(`✗ ${truncateDisplay(item, maxWidth)}`) : c.dim(`  ${truncateDisplay(item, maxWidth)}`)))
-    .join('\n  ');
+    .map((item, index) =>
+      index === 0
+        ? `  ${c.dim('│')} ${c.red(padDisplay('error', STATUS_WIDTH))}${truncateDisplay(item, maxWidth)}`
+        : `  ${c.dim('│')} ${' '.repeat(STATUS_WIDTH)}${c.dim(truncateDisplay(item, maxWidth))}`,
+    )
+    .join('\n');
 }
 
 /** 1234 -> 1.2k，方便在状态行里读。 */

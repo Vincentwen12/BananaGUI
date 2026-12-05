@@ -90,6 +90,7 @@ export interface Info {
   search?: { mode?: string; provider?: string; deep?: boolean; deepPages?: number; language?: string; hasTavily?: boolean; hasBrave?: boolean };
   showReasoning?: boolean;
   allowOutsideWorkspace?: boolean;
+  desktopIsolation?: boolean;
   maxSteps?: number;
   maxContextChars?: number;
   uiGuard?: string;
@@ -100,6 +101,9 @@ export interface Info {
   tools?: PublicTool[];
   commands?: GuiCommand[];
   terminal?: { available: boolean };
+  platform?: string;
+  shells?: Array<{ id: string; label: string }>;
+  defaultShell?: string;
   isDesktop?: boolean;
 }
 

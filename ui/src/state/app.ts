@@ -54,6 +54,7 @@ export interface PromptRequest {
 
 type DesktopBridge = {
   isDesktop?: boolean;
+  platform?: string;
   selectDirectory?: () => Promise<string | null>;
   windowControl?: (action: 'minimize' | 'maximize' | 'close') => void;
 };
@@ -65,9 +66,14 @@ declare global {
       open: (element: HTMLElement) => void;
       write: (data: string) => void;
       onData: (handler: (data: string) => void) => void;
+      onResize?: (handler: (size: { cols: number; rows: number }) => void) => void;
+      attachCustomKeyEventHandler?: (handler: (event: KeyboardEvent) => boolean) => void;
+      hasSelection?: () => boolean;
+      getSelection?: () => string;
       dispose: () => void;
       loadAddon?: (addon: unknown) => void;
       focus?: () => void;
+      resize?: (cols: number, rows: number) => void;
       cols?: number;
       rows?: number;
     };
@@ -893,7 +899,7 @@ export function createAppState() {
     if (!state.running) return;
     socket?.send({ type: 'abort' });
     setState('status', '正在停止…');
-    if (state.queue.length) toast('已停止，队列已清空', 'warn');
+    toast(state.queue.length ? '已停止，队列已清空' : '已停止', 'warn');
     clearQueue();
   }
 
@@ -962,7 +968,14 @@ export function createAppState() {
     try {
       const data = await api.approvePlan();
       setState('session', data.session);
-      toast('计划已批准', 'success');
+      // 按钮写的是「批准并执行」，批准后直接开始跑计划，而不是只切模式。
+      dispatchTurn({
+        text: t().planApprovedRun,
+        images: [],
+        mode: 'build',
+        reasoning: data.session.reasoning ?? 'standard',
+      });
+      toast('计划已批准，开始执行', 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), 'error');
     }

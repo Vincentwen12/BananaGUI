@@ -4,22 +4,26 @@ import type { AppState, DockTab } from '../state/app';
 import { api } from '../lib/api';
 import { formatBytes, formatCount, formatDuration, shortPath } from '../lib/format';
 
-function TerminalDock(props: { shell: string }) {
+function TerminalDock(props: { shell: string; app: AppState }) {
   let host: HTMLDivElement | undefined;
   let socket: WebSocket | null = null;
 
   onMount(() => {
+    const { t } = props.app;
     const Terminal = window.Terminal;
+    const Fit = (window as unknown as { FitAddon?: { FitAddon?: new () => { fit: () => void } } }).FitAddon
+      ?.FitAddon;
     if (!host || !Terminal) {
-      if (host) host.textContent = '终端不可用：xterm 资源未加载。';
+      if (host) host.textContent = t().terminalUnavailable;
       return;
     }
     const term = new Terminal({
       cursorBlink: true,
       fontSize: 13,
-      fontFamily: "'Geist Mono', Consolas, monospace",
-      lineHeight: 1.35,
-      scrollback: 4000,
+      fontFamily: "'Geist Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+      lineHeight: 1.3,
+      letterSpacing: 0,
+      scrollback: 5000,
       theme: {
         background: '#101010', // ui-allow: token-color-only
         foreground: '#e9e9e3', // ui-allow: token-color-only
@@ -36,64 +40,113 @@ function TerminalDock(props: { shell: string }) {
       },
     });
     term.open(host);
-    try {
-      let cellW = 0;
-      let cellH = 0;
-      const refit = () => {
+    const fitAddon = Fit ? new Fit() : null;
+    if (fitAddon) {
+      try {
+        term.loadAddon(fitAddon as never);
+      } catch {
+        /* ignore */
+      }
+    }
+    // FitAddon 不可用时退回手动测量。
+    const manualFit = () => {
+      try {
+        const screen = host!.querySelector('.xterm-screen');
+        const char = host!.querySelector('.xterm-char-measure-element');
+        const rect = char?.getBoundingClientRect();
+        const cellW = rect && rect.width > 0 ? rect.width / 32 : screen && term.cols ? screen.clientWidth / term.cols : 7.8;
+        const cellH = rect && rect.height > 0 ? rect.height : 17;
+        const style = getComputedStyle(host!);
+        const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        const cols = Math.max(20, Math.floor((host!.clientWidth - padX) / cellW));
+        const rows = Math.max(5, Math.floor((host!.clientHeight - padY) / cellH));
+        term.resize(cols, rows);
+      } catch {
+        /* ignore */
+      }
+    };
+    const refit = () => {
+      if (fitAddon) {
         try {
-          const screen = host!.querySelector('.xterm-screen');
-          if (screen && term.cols > 0 && term.rows > 0) {
-            cellW = screen.clientWidth / term.cols;
-            cellH = screen.clientHeight / term.rows;
+          fitAddon.fit();
+          // FitAddon 在部分字体/缩放下会多算半行，最后一排被裁掉，回收一行。
+          const screen = host!.querySelector<HTMLElement>('.xterm-screen');
+          const style = getComputedStyle(host!);
+          const padBottom = parseFloat(style.paddingBottom) || 0;
+          if (screen && term.rows > 6) {
+            const over =
+              screen.getBoundingClientRect().bottom - (host!.getBoundingClientRect().bottom - padBottom);
+            if (over > 1) term.resize(term.cols, term.rows - 1);
           }
-          if (!cellW || !cellH) {
-            const measure = host!.querySelector('.xterm-char-measure-element');
-            const rect = measure?.getBoundingClientRect();
-            cellW = rect && rect.width > 0 ? rect.width / 32 : 7.8;
-            cellH = rect && rect.height > 0 ? rect.height : 17;
-          }
-          const cols = Math.max(20, Math.floor((host!.clientWidth - 12) / cellW));
-          const rows = Math.max(5, Math.floor((host!.clientHeight - 12) / cellH));
-          term.resize(cols, rows);
+          return;
+        } catch {
+          /* fall through */
+        }
+      }
+      manualFit();
+    };
+    refit();
+    requestAnimationFrame(refit);
+    window.setTimeout(refit, 120);
+    window.setTimeout(refit, 400);
+    const observer = new ResizeObserver(() => refit());
+    observer.observe(host);
+    if (host.parentElement) observer.observe(host.parentElement);
+    window.addEventListener('resize', refit);
+    host.addEventListener('mousedown', () => term.focus());
+
+    const openSocket = () => {
+      const query = `shell=${encodeURIComponent(props.shell)}&cols=${term.cols}&rows=${term.rows}`;
+      socket = new WebSocket(`ws://${location.host}/terminal?${query}`);
+      socket.addEventListener('open', () => {
+        if (!document.querySelector('.overlay')) term.focus?.();
+      });
+      socket.addEventListener('message', (event) => {
+        try {
+          const data = JSON.parse(String(event.data)) as {
+            type?: string;
+            data?: string;
+            message?: string;
+            code?: number;
+          };
+          if (data.type === 'output' && typeof data.data === 'string') term.write(data.data);
+          else if (data.type === 'intro') term.write(`\x1b[2m${t().terminalIntro}\x1b[0m\r\n`);
+          else if (data.type === 'error' && data.message) term.write(`\r\n\x1b[31m${data.message}\x1b[0m\r\n`);
+          else if (data.type === 'notice' && data.message) term.write(`\r\n\x1b[33m${data.message}\x1b[0m\r\n`);
+          else if (data.type === 'exit') term.write(`\r\n\x1b[2m${t().terminalExit.replace('{code}', String(data.code ?? 0))}\x1b[0m\r\n`);
         } catch {
           /* ignore */
         }
-      };
-      refit();
-      requestAnimationFrame(refit);
-      window.setTimeout(refit, 200);
-      const observer = new ResizeObserver(() => refit());
-      observer.observe(host);
-      if (host.parentElement) observer.observe(host.parentElement);
-      window.addEventListener('resize', refit);
-      onCleanup(() => {
-        observer.disconnect();
-        window.removeEventListener('resize', refit);
+      });
+      term.onData((data) => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data }));
+      });
+      term.onResize(({ cols, rows }) => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols, rows }));
+      });
+    };
+    openSocket();
+
+    try {
+      term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
+        const mod = event.ctrlKey || event.metaKey;
+        const copyCombo =
+          (event.metaKey && !event.ctrlKey && event.key.toLowerCase() === 'c' && !event.shiftKey) ||
+          (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'c');
+        if (mod && copyCombo && term.hasSelection()) {
+          void navigator.clipboard.writeText(term.getSelection());
+          return false;
+        }
+        return true;
       });
     } catch {
       /* ignore */
     }
 
-    socket = new WebSocket(`ws://${location.host}/terminal?shell=${encodeURIComponent(props.shell)}`);
-    socket.addEventListener('open', () => {
-      if (!document.querySelector('.overlay')) term.focus?.();
-    });
-    socket.addEventListener('message', (event) => {
-      try {
-        const data = JSON.parse(String(event.data)) as { type?: string; data?: string; message?: string; code?: number };
-        if (data.type === 'output' && typeof data.data === 'string') term.write(data.data);
-        else if (data.type === 'error' && data.message) term.write(`\r\n\x1b[31m${data.message}\x1b[0m\r\n`);
-        else if (data.type === 'notice' && data.message) term.write(`\r\n\x1b[33m${data.message}\x1b[0m\r\n`);
-        else if (data.type === 'exit') term.write(`\r\n\x1b[2m[进程结束 ${data.code ?? 0}]\x1b[0m\r\n`);
-      } catch {
-        /* ignore */
-      }
-    });
-    term.onData((data) => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data }));
-    });
-
     onCleanup(() => {
+      observer.disconnect();
+      window.removeEventListener('resize', refit);
       socket?.close();
       term.dispose();
     });
@@ -688,25 +741,50 @@ const TABS: Array<{ id: DockTab; key: 'terminal' | 'browser' | 'files' | 'tasks'
   { id: 'control', key: 'control' },
 ];
 
-const SHELLS = [
-  { id: 'cmd', label: 'CMD' },
-  { id: 'powershell', label: 'PowerShell' },
-  { id: 'pwsh', label: 'PowerShell 7' },
-  { id: 'wsl', label: 'WSL' },
-  { id: 'bash', label: 'Git Bash' },
-];
+function fallbackShells(): Array<{ id: string; label: string }> {
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  if (/Mac OS|Macintosh/i.test(ua)) {
+    return [
+      { id: 'zsh', label: 'zsh' },
+      { id: 'bash', label: 'bash' },
+      { id: 'sh', label: 'sh' },
+    ];
+  }
+  if (/Linux/i.test(ua)) {
+    return [
+      { id: 'bash', label: 'bash' },
+      { id: 'zsh', label: 'zsh' },
+      { id: 'sh', label: 'sh' },
+    ];
+  }
+  return [
+    { id: 'cmd', label: 'CMD' },
+    { id: 'powershell', label: 'PowerShell' },
+    { id: 'pwsh', label: 'PowerShell 7' },
+  ];
+}
 
 function readShell(): string {
   try {
-    return localStorage.getItem('banana-terminal-shell') ?? 'cmd';
+    return localStorage.getItem('banana-terminal-shell') ?? '';
   } catch {
-    return 'cmd';
+    return '';
   }
 }
 
 export function Dock(props: { app: AppState }) {
   const { state, t } = props.app;
-  const [shell, setShell] = createSignal(readShell());
+  const [shellChoice, setShellChoice] = createSignal(readShell());
+  const shells = () => (state.info?.shells?.length ? state.info.shells : fallbackShells());
+  const shell = () => {
+    const list = shells();
+    const saved = shellChoice();
+    if (saved && list.some((item) => item.id === saved)) return saved;
+    const preferred = state.info?.defaultShell;
+    if (preferred && list.some((item) => item.id === preferred)) return preferred;
+    return list[0]?.id ?? 'sh';
+  };
+  const shellLabel = () => shells().find((item) => item.id === shell())?.label ?? shell();
   let tabsEl: HTMLDivElement | undefined;
 
   createEffect(() => {
@@ -723,7 +801,7 @@ export function Dock(props: { app: AppState }) {
   });
 
   const changeShell = (value: string) => {
-    setShell(value);
+    setShellChoice(value);
     try {
       localStorage.setItem('banana-terminal-shell', value);
     } catch {
@@ -784,13 +862,20 @@ export function Dock(props: { app: AppState }) {
           <Show when={state.dockTab === 'terminal'}>
             <div class="terminal-pane">
               <div class="terminal-bar">
-                <select class="select sm" value={shell()} onChange={(event) => changeShell(event.currentTarget.value)}>
-                  <For each={SHELLS}>{(item) => <option value={item.id}>{item.label}</option>}</For>
+                <select
+                  class="select sm"
+                  value={shell()}
+                  title={shellLabel()}
+                  onChange={(event) => changeShell(event.currentTarget.value)}
+                >
+                  <For each={shells()}>{(item) => <option value={item.id}>{item.label}</option>}</For>
                 </select>
-                <span class="terminal-hint">{t().terminalCompat}</span>
+                <span class="terminal-hint" title={shellLabel()}>
+                  {t().terminalCompat}
+                </span>
               </div>
               <Show when={shell()} keyed>
-                {(value) => <TerminalDock shell={value} />}
+                {(value) => <TerminalDock shell={value} app={props.app} />}
               </Show>
             </div>
           </Show>

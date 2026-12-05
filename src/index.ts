@@ -14,6 +14,7 @@ import {
 import { createProvider } from './providers/index.ts';
 import { SessionStore } from './session/store.ts';
 import { allTools } from './tools/index.ts';
+import { setDesktopIsolation } from './tools/hidden-desktop.ts';
 import { loadPluginTools } from './tools/plugins.ts';
 import { join } from 'node:path';
 import { startRepl } from './cli/repl.ts';
@@ -21,7 +22,7 @@ import { runSetupWizard } from './cli/setup.ts';
 import * as ui from './cli/ui.ts';
 
 const HELP = `
-${'🍌'} BananaCLI v${ui.version} - 终端里的多 provider AI agent
+BananaCLI v${ui.version} - 终端里的多 provider AI agent
 
 用法:
   banana                       进入交互式多轮对话
@@ -163,7 +164,7 @@ async function resolve(argv: string[]): Promise<Resolved> {
   await store.ensure();
 
   if (values.list) {
-    const sessions = await store.list();
+    const sessions = await store.listVisible();
     if (!sessions.length) {
       ui.hint('还没有历史对话。');
       process.exit(0);
@@ -171,7 +172,7 @@ async function resolve(argv: string[]): Promise<Resolved> {
     sessions.forEach((session, index) => {
       const time = ui.relativeTime(session.updatedAt);
       ui.line(
-        `${String(index + 1).padStart(3)}. ${ui.c.cyan(session.id)}  ${String(session.turns).padStart(3)} 轮  ${ui.padDisplay(time, 9)}${ui.preview(session.title, 50)}`,
+        `${String(index + 1).padStart(3)}. ${ui.c.cyan(session.id)}  ${String(session.turns).padStart(3)} 轮  ${ui.padDisplay(time, 10)} ${ui.preview(session.title, 50)}`,
       );
     });
     process.exit(0);
@@ -267,6 +268,9 @@ async function main(): Promise<void> {
     }
   }
 
+  // CLI 也要遵守配置里的桌面隔离开关；--ui 会由 GuiState 再设置一次。
+  setDesktopIsolation(config.desktopIsolation !== false);
+
   const store = resolved.store;
 
   let session;
@@ -283,9 +287,11 @@ async function main(): Promise<void> {
   }
 
   if (!session) {
-    session = store.create();
+    session = store.create('新对话', config.workspace);
     const task = resolved.oneShot;
     session.title = task ? task.replace(/\s+/g, ' ').slice(0, 42) : '新对话';
+  } else {
+    session.workspace ||= config.workspace;
   }
 
   let provider;
@@ -317,8 +323,23 @@ async function main(): Promise<void> {
     const dirs = [join(bananaHome(), 'tools')];
     if (config.projectTrust?.status === 'trusted') dirs.push(join(config.workspace, '.banana', 'tools'));
     const pluginResult = await loadPluginTools(dirs, new Set(allTools.map((tool) => tool.name)));
-    for (const error of pluginResult.errors) {
-      ui.warn(`插件未加载: ${error}`);
+    if (pluginResult.errors.length) {
+      // 同一个原因（例如多个插件用了同名工具）只打一行，避免启动时刷屏。
+      const grouped = new Map<string, string[]>();
+      for (const error of pluginResult.errors) {
+        const split = error.indexOf(': ');
+        const file = split > 0 ? error.slice(0, split) : error;
+        const reason = split > 0 ? error.slice(split + 2) : '';
+        const name = file.split(/[\\/]/).pop() ?? file;
+        const list = grouped.get(reason) ?? [];
+        list.push(name);
+        grouped.set(reason, list);
+      }
+      for (const [reason, files] of grouped) {
+        const label =
+          files.length > 3 ? `${files.slice(0, 3).join(', ')} 等 ${files.length} 个` : files.join(', ');
+        ui.warn(`插件未加载: ${label}${reason ? ` — ${reason}` : ''}`);
+      }
     }
     pluginTools = pluginResult.tools.filter((tool) => !config.disabledPlugins.includes(tool.name));
     if (pluginTools.length) {

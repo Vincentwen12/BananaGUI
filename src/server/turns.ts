@@ -245,7 +245,10 @@ export async function runGuiTurn(
     [
       '## 工具使用规则',
       '- 已用 desktop_launch 启动应用后，不要再用 shell 重复启动；用 desktop_windows 查找 pid。',
+      '- 桌面应用统一用 desktop_launch / desktop_windows，不要用 shell 的 start、timeout 组合启动和等待 GUI 进程。',
       '- 桌面操作前先 desktop_windows，必要时用 desktop_ui 读取控件；点击/输入后先截图核对。',
+      '- desktop_windows 返回 self=true 的是 BananaGUI 自身窗口，禁止聚焦、点击、输入或关闭。',
+      '- 桌面操作默认在独立桌面执行，窗口不会出现在用户当前桌面；用 desktop_screenshot 验证界面变化。',
       '- 浏览器操作优先用 browser_* 工具；需要用户登录时调用 browser_show。',
     ].join('\n'),
   ]
@@ -497,7 +500,12 @@ export async function runGuiTurn(
       state.session.plan = {
         status: 'pending',
         items,
-        summary: lastText.replace(/\s+/g, ' ').trim().slice(0, 800),
+        summary: lastText
+          .replace(/\r/g, '')
+          .replace(/[ \t]+/g, ' ')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+          .slice(0, 2000),
         createdAt: new Date().toISOString(),
       };
       planCreated = true;

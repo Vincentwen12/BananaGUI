@@ -15,7 +15,7 @@
   height: 100%;
   border-right: 1px solid var(--line);
   background: var(--side);
-  transition: margin-left var(--duration-slow) var(--ease-out);
+  transition: margin-left var(--duration) var(--ease-out);
 }
 
 .app.sidebar-closed .sidebar {
@@ -63,6 +63,24 @@
 
 .side-head .spacer {
   flex: 1;
+}
+
+/* Electron 桌面端：侧栏顶部也能拖动窗口 */
+.app.desktop .side-head {
+  -webkit-app-region: drag;
+}
+
+.app.desktop .side-head button {
+  -webkit-app-region: no-drag;
+}
+
+/* macOS 交通灯占住左上角，侧栏和顶栏让出位置 */
+.app.mac .side-head {
+  padding-left: 84px;
+}
+
+.app.mac.sidebar-closed .topbar {
+  padding-left: 84px;
 }
 
 .side-body {
@@ -176,6 +194,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 0 12px 12px;
+  scrollbar-gutter: stable;
 }
 
 .ws-group {
@@ -583,9 +602,14 @@
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 6px 4px 0 8px;
+  padding: 8px 10px 10px;
   background: var(--terminal-bg); /* matches xterm theme background */
   overflow: hidden;
+  cursor: text;
+}
+
+.terminal-host .xterm {
+  padding: 0;
 }
 
 .terminal-host .xterm {
@@ -616,12 +640,17 @@
 
 .terminal-bar .select {
   height: 28px;
-  min-width: 130px;
+  flex: 0 1 220px;
+  min-width: 0;
 }
 
 .terminal-hint {
+  min-width: 0;
   color: var(--text-3);
   font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .terminal-pane .terminal-host {

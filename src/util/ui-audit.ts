@@ -217,7 +217,7 @@ export function formatViolations(violations: UiViolation[]): string {
     violations
       .map(
         (item) =>
-          `${item.severity === 'fail' ? '✗' : '!'} ${item.file}:${item.line} [${item.rule}] ${item.message}`,
+          `${item.severity === 'fail' ? 'x' : '!'} ${item.file}:${item.line} [${item.rule}] ${item.message}`,
       )
       .join('\n') + '\n\n参考合格示例：docs/design/examples/good/pricing-page.html（配套 .css）'
   );

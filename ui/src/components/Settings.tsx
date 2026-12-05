@@ -46,6 +46,7 @@ export function Settings(props: { app: AppState }) {
     clearBrave: false,
     showReasoning: true,
     allowOutsideWorkspace: false,
+    desktopIsolation: true,
     maxSteps: 30,
     maxContextChars: 120000,
     uiGuard: 'warn',
@@ -99,6 +100,7 @@ export function Settings(props: { app: AppState }) {
       clearBrave: false,
       showReasoning: info.showReasoning !== false,
       allowOutsideWorkspace: Boolean(info.allowOutsideWorkspace),
+      desktopIsolation: info.desktopIsolation !== false,
       maxSteps: info.maxSteps ?? 30,
       maxContextChars: info.maxContextChars ?? 120000,
       uiGuard: info.uiGuard ?? 'warn',
@@ -147,6 +149,7 @@ export function Settings(props: { app: AppState }) {
       },
       showReasoning: draft.showReasoning,
       allowOutsideWorkspace: draft.allowOutsideWorkspace,
+      desktopIsolation: draft.desktopIsolation,
       maxSteps: Number(draft.maxSteps) || 30,
       maxContextChars: Number(draft.maxContextChars) || 120000,
       uiGuard: draft.uiGuard,
@@ -414,6 +417,26 @@ export function Settings(props: { app: AppState }) {
               <SettingRow title="允许访问工作区外" hint="关闭后所有文件工具限制在工作区内">
                 <Switch checked={draft.allowOutsideWorkspace} onChange={(value) => setDraft('allowOutsideWorkspace', value)} />
               </SettingRow>
+              <Show when={state.info?.platform === 'win32' || state.info?.platform === 'linux'}>
+                <SettingRow
+                  title={t().desktopIsolation}
+                  hint={
+                    state.info?.platform === 'linux'
+                      ? t().desktopIsolationHintLinux
+                      : t().desktopIsolationHint
+                  }
+                >
+                  <Switch
+                    checked={draft.desktopIsolation}
+                    onChange={(value) => setDraft('desktopIsolation', value)}
+                  />
+                </SettingRow>
+              </Show>
+              <Show when={state.info?.platform === 'darwin'}>
+                <SettingRow title={t().desktopIsolation} hint={t().desktopIsolationHintMac}>
+                  <Switch checked={false} disabled onChange={() => {}} />
+                </SettingRow>
+              </Show>
             </div>
           </Show>
 
