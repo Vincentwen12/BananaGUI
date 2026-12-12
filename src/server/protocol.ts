@@ -87,6 +87,8 @@ export interface GuiInfo {
   verifyCommands: string[];
   trust: PublicTrust | null;
   tools: PublicTool[];
+  pluginErrors: string[];
+  recentWorkspaces: string[];
   commands: typeof GUI_COMMANDS;
   terminal: { available: boolean };
   platform: NodeJS.Platform;
@@ -142,8 +144,36 @@ export interface SettingsPatch {
   verifyCommands?: string[];
 }
 
+export type ServerEventType =
+  | 'ready'
+  | 'text'
+  | 'reasoning'
+  | 'turn_start'
+  | 'turn_end'
+  | 'step'
+  | 'tool_start'
+  | 'tool_output'
+  | 'tool_end'
+  | 'notice'
+  | 'retry'
+  | 'approval_request'
+  | 'approval_resolved'
+  | 'verify_start'
+  | 'verify'
+  | 'undo'
+  | 'compact'
+  | 'review'
+  | 'session'
+  | 'sessions'
+  | 'ui'
+  | 'todos'
+  | 'queue'
+  | 'info'
+  | 'error'
+  | 'pong';
+
 export type ServerEvent = {
-  type: string;
+  type: ServerEventType;
   [key: string]: unknown;
 };
 

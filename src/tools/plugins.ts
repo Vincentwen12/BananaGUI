@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { JsonSchema } from '../providers/types.ts';
@@ -129,7 +129,9 @@ export async function loadPluginTools(
         ok: false,
       };
       try {
-        const module = (await import(pathToFileURL(file).href)) as { default?: unknown };
+        // 带 mtime 重新导入，改完插件后重载不用重启进程
+        const version = (await stat(file)).mtimeMs;
+        const module = (await import(`${pathToFileURL(file).href}?v=${version}`)) as { default?: unknown };
         const definition = (module.default ?? module) as PluginDefinition;
         if (!definition || typeof definition !== 'object') {
           base.error = '需要一个默认导出的对象';
@@ -161,7 +163,7 @@ export async function loadPluginTools(
           continue;
         }
         if (seen.has(definition.name)) {
-          base.error = `工具名 ${definition.name} 与已有工具冲突`;
+          base.error = `工具名 ${definition.name} 与已有工具冲突，同一名称只加载第一个文件`;
           errors.push(`${entry.name}: ${base.error}`);
           plugins.push(base);
           continue;

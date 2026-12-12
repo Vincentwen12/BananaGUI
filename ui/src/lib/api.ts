@@ -37,6 +37,16 @@ export interface SessionMessage {
 export interface TodoItem {
   text: string;
   status: string;
+  /** 计划阶段，例如「核心循环」。 */
+  phase?: string;
+  /** 涉及文件。 */
+  files?: string[];
+  /** 验证方式。 */
+  verify?: string;
+  /** 置信度。 */
+  confidence?: 'high' | 'medium' | 'low';
+  /** 依赖的阶段。 */
+  dependsOn?: string[];
 }
 
 export interface Session {
@@ -101,6 +111,8 @@ export interface Info {
   verifyCommands?: string[];
   trust?: { status: 'none' | 'pending' | 'trusted'; workspace: string; hasConfig: boolean; hasPlugins: boolean; hasAgentDoc: boolean } | null;
   tools?: PublicTool[];
+  pluginErrors?: string[];
+  recentWorkspaces?: string[];
   commands?: GuiCommand[];
   terminal?: { available: boolean };
   platform?: string;
@@ -144,6 +156,12 @@ export interface ModelCatalog {
 
 export type WsEvent = Record<string, unknown> & { type: string };
 
+export interface DirListing {
+  path: string | null;
+  parent: string | null;
+  dirs: Array<{ name: string; path: string }>;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     credentials: 'same-origin',
@@ -185,6 +203,9 @@ export const api = {
     `/api/sessions/${encodeURIComponent(id)}/export?format=${format}`,
   workspace: (path: string, sessionId?: string) =>
     post<{ session: Session; info: Info }>('/api/workspace', { path, sessionId }),
+  pickWorkspace: () => post<{ path: string | null; supported: boolean; error?: string }>('/api/workspace/pick', {}),
+  fsDirs: (path?: string) =>
+    request<DirListing>(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   trust: () => post<{ info: Info; session: Session }>('/api/trust'),
   settings: (patch: Record<string, unknown>) => post<{ info: Info; session: Session }>('/api/settings', patch),
   testConnection: (name?: string) => post<{ ok: boolean; detail: string }>('/api/settings/test', { name }),

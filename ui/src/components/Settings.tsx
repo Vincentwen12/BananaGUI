@@ -63,9 +63,22 @@ export function Settings(props: { app: AppState }) {
       .filter(Boolean);
   };
 
+  // 只在弹层从关到开时重置分区和草稿；开关工具只更新 info，不该把用户踢回“通用”
+  let opened = false;
+  let synced = false;
   createEffect(() => {
-    if (!state.settingsOpen) return;
-    setSection('general');
+    if (!state.settingsOpen) {
+      opened = false;
+      synced = false;
+      return;
+    }
+    if (!opened) {
+      opened = true;
+      synced = false;
+      setSection('general');
+      setTestDetail('');
+    }
+    if (synced) return;
     const info = state.info;
     if (!info) return;
     const provider = info.providers?.find((item) => item.name === info.currentProvider);
@@ -108,7 +121,7 @@ export function Settings(props: { app: AppState }) {
       preferences: (info.preferences ?? []).join('\n'),
       verifyCommands: (info.verifyCommands ?? []).join('\n'),
     });
-    setTestDetail('');
+    synced = true;
   });
 
   function chooseProvider(name: string) {
@@ -271,6 +284,7 @@ export function Settings(props: { app: AppState }) {
                 <input
                   class="input"
                   type="range"
+                  aria-label={t().fontSize}
                   min="12"
                   max="18"
                   step="1"
@@ -309,6 +323,7 @@ export function Settings(props: { app: AppState }) {
                 <input
                   class="input"
                   list="settings-model-options"
+                  aria-label={t().model}
                   value={draft.model}
                   onInput={(event) => setDraft('model', event.currentTarget.value)}
                 />
@@ -317,20 +332,21 @@ export function Settings(props: { app: AppState }) {
                 </datalist>
               </SettingRow>
               <SettingRow title={t().baseUrl}>
-                <input class="input" value={draft.baseUrl} onInput={(event) => setDraft('baseUrl', event.currentTarget.value)} placeholder="https://api.example.com/v1" />
+                <input class="input" aria-label={t().baseUrl} value={draft.baseUrl} onInput={(event) => setDraft('baseUrl', event.currentTarget.value)} placeholder="https://api.example.com/v1" />
               </SettingRow>
               <SettingRow title={t().apiKey} hint={draft.clearKey ? '保存后清除本地 key' : '留空表示不修改'}>
                 <input
                   class="input"
                   type="password"
                   autocomplete="new-password"
+                  aria-label={t().apiKey}
                   value={draft.apiKey}
                   onInput={(event) => setDraft('apiKey', event.currentTarget.value)}
                   placeholder={draft.clearKey ? '将清除' : 'sk-…'}
                 />
               </SettingRow>
               <SettingRow title="Key 环境变量">
-                <input class="input" value={draft.apiKeyEnv} onInput={(event) => setDraft('apiKeyEnv', event.currentTarget.value)} placeholder="DEEPSEEK_API_KEY" />
+                <input class="input" aria-label="Key 环境变量" value={draft.apiKeyEnv} onInput={(event) => setDraft('apiKeyEnv', event.currentTarget.value)} placeholder="DEEPSEEK_API_KEY" />
               </SettingRow>
               <SettingRow title="清除已保存的 key">
                 <Switch checked={draft.clearKey} onChange={(value) => setDraft('clearKey', value)} />
@@ -369,7 +385,7 @@ export function Settings(props: { app: AppState }) {
                 <Switch checked={draft.searchDeep} onChange={(value) => setDraft('searchDeep', value)} />
               </SettingRow>
               <SettingRow title="抓取页数">
-                <input class="input" type="number" min="1" max="8" value={draft.searchPages} onInput={(event) => setDraft('searchPages', Number(event.currentTarget.value))} />
+                <input class="input" type="number" aria-label="抓取页数" min="1" max="8" value={draft.searchPages} onInput={(event) => setDraft('searchPages', Number(event.currentTarget.value))} />
               </SettingRow>
               <SettingRow title="搜索语言">
                 <select class="select" value={draft.searchLanguage} onChange={(event) => setDraft('searchLanguage', event.currentTarget.value)}>
@@ -378,10 +394,10 @@ export function Settings(props: { app: AppState }) {
                 </select>
               </SettingRow>
               <SettingRow title="Tavily Key">
-                <input class="input" type="password" value={draft.tavilyKey} onInput={(event) => setDraft('tavilyKey', event.currentTarget.value)} placeholder="tvly-…" />
+                <input class="input" type="password" aria-label="Tavily Key" value={draft.tavilyKey} onInput={(event) => setDraft('tavilyKey', event.currentTarget.value)} placeholder="tvly-…" />
               </SettingRow>
               <SettingRow title="Brave Key">
-                <input class="input" type="password" value={draft.braveKey} onInput={(event) => setDraft('braveKey', event.currentTarget.value)} placeholder="BSA…" />
+                <input class="input" type="password" aria-label="Brave Key" value={draft.braveKey} onInput={(event) => setDraft('braveKey', event.currentTarget.value)} placeholder="BSA…" />
               </SettingRow>
             </div>
           </Show>
@@ -457,7 +473,7 @@ export function Settings(props: { app: AppState }) {
             <div class="settings-section">
               <h3>{t().settingsWorkspace}</h3>
               <SettingRow title="当前工作区">
-                <button class="btn sm" type="button" onClick={() => void props.app.switchWorkspace()}>
+                <button class="btn sm" type="button" onClick={() => props.app.openWorkspace()}>
                   {state.info?.workspace ?? '选择目录'}
                 </button>
               </SettingRow>
@@ -502,10 +518,10 @@ export function Settings(props: { app: AppState }) {
             <div class="settings-section">
               <h3>{t().settingsAdvanced}</h3>
               <SettingRow title="最大步数">
-                <input class="input" type="number" min="1" max="200" value={draft.maxSteps} onInput={(event) => setDraft('maxSteps', Number(event.currentTarget.value))} />
+                <input class="input" type="number" aria-label="最大步数" min="1" max="200" value={draft.maxSteps} onInput={(event) => setDraft('maxSteps', Number(event.currentTarget.value))} />
               </SettingRow>
               <SettingRow title="最大上下文字符">
-                <input class="input" type="number" min="10000" step="1000" value={draft.maxContextChars} onInput={(event) => setDraft('maxContextChars', Number(event.currentTarget.value))} />
+                <input class="input" type="number" aria-label="最大上下文字符" min="10000" step="1000" value={draft.maxContextChars} onInput={(event) => setDraft('maxContextChars', Number(event.currentTarget.value))} />
               </SettingRow>
               <SettingRow title="UI 审计">
                 <select class="select" value={draft.uiGuard} onChange={(event) => setDraft('uiGuard', event.currentTarget.value)}>

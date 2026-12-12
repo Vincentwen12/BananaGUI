@@ -17,6 +17,7 @@ import { createProvider } from '../providers/index.ts';
 import type { Provider } from '../providers/types.ts';
 import type { ReasoningLevel } from '../providers/reasoning.ts';
 import { SessionStore, deriveTitle, type Session, type SessionSummary } from '../session/store.ts';
+import { generateTitle } from '../session/title.ts';
 import { allTools, permissionFor } from '../tools/index.ts';
 import { defaultShellId, shellOptions } from './terminal.ts';
 import { setDesktopIsolation } from '../tools/hidden-desktop.ts';
@@ -94,6 +95,8 @@ export class GuiState {
   queue: QueuedTurn[] = [];
   queueRunning = false;
   readonly pendingApprovals = new Map<string, PendingApproval>();
+  /** 每个会话只自动拟一次标题，失败也不反复花钱。 */
+  private titleAttempted = new Set<string>();
 
   constructor(options: GuiStateOptions) {
     this.config = options.config;
@@ -224,6 +227,7 @@ export class GuiState {
       session.workspace = target;
       await this.appFolderReload(target, session);
       this.session.workspace = target;
+      await this.rememberWorkspace(target);
       await this.store.save(this.session);
       return this.session;
     }
@@ -239,8 +243,17 @@ export class GuiState {
     }
     await this.appFolderReload(target, next);
     this.session.workspace = target;
+    await this.rememberWorkspace(target);
     await this.store.save(this.session);
     return this.session;
+  }
+
+  private async rememberWorkspace(path: string): Promise<void> {
+    this.config.recentWorkspaces = [
+      path,
+      ...(this.config.recentWorkspaces ?? []).filter((item) => item !== path),
+    ].slice(0, 8);
+    await saveConfig(this.config).catch(() => {});
   }
 
   async trustCurrentWorkspace(): Promise<void> {
@@ -298,6 +311,28 @@ export class GuiState {
     if (this.session.titleSource === 'user') return;
     if (this.session.title.trim() && this.session.title !== '新对话') return;
     this.session.title = deriveTitle(input);
+  }
+
+  /**
+   * 首轮回答结束后让模型给对话起个更贴题的标题。
+   * 用户手动改过（user）或已经生成过（ai）就跳过；失败保留截断标题。
+   */
+  async autoTitle(): Promise<boolean> {
+    const session = this.session;
+    if (session.titleSource === 'user' || session.titleSource === 'ai') return false;
+    if (this.titleAttempted.has(session.id)) return false;
+    if (!this.provider) return false;
+    if (!session.messages.some((message) => message.role === 'user' && message.content.trim())) return false;
+    if (!session.messages.some((message) => message.role === 'assistant' && message.content.trim())) {
+      return false;
+    }
+    this.titleAttempted.add(session.id);
+    const title = await generateTitle({ provider: this.provider, messages: session.messages });
+    if (!title || title === session.title) return false;
+    session.title = title;
+    session.titleSource = 'ai';
+    await this.saveSession();
+    return true;
   }
 
   async renameSession(title: string): Promise<void> {
@@ -613,6 +648,8 @@ export class GuiState {
       verifyCommands: [...(this.config.verifyCommands ?? [])],
       trust: this.publicTrust(),
       tools,
+      pluginErrors: [...this.pluginErrors],
+      recentWorkspaces: [...(this.config.recentWorkspaces ?? [])],
       commands: GUI_COMMANDS,
       terminal: { available: true },
       platform: process.platform,

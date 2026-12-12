@@ -166,6 +166,100 @@ export function auditText(file: string, text: string, options: AuditOptions = {}
   if (centered && hugeFont && hasGradient && !lineHasAllow('', 'no-gradient-hero', options)) {
     push(0, 'no-gradient-hero', 'warn', '警惕居中超大标题 + 渐变按钮的落地页结构');
   }
+
+  // ---- 结构与可达性：正则看不懂 DOM，但能挡住最常见的 HTML 灾难 ----
+  const isHtml = /\.(?:html?|htm)$/i.test(file);
+  const allowRule = (rule: string): boolean =>
+    options.allowRules?.includes(rule) || text.includes(`ui-allow: ${rule}`) || text.includes('scanner-allow');
+  const lineAt = (index: number): number => text.slice(0, index).split(/\r?\n/).length - 1;
+
+  if (isHtml && !/^\s*<!doctype\s+html/i.test(text)) {
+    push(0, 'html-doctype', 'warn', '缺少 <!doctype html>，浏览器会进入怪异模式');
+  }
+  if (isHtml && !/<html\b[^>]*\blang\s*=/i.test(text) && !allowRule('html-lang')) {
+    push(0, 'html-lang', 'fail', '缺少 <html lang="zh-CN">，影响朗读和断词');
+  }
+  if (isHtml && !/<meta\b[^>]*name\s*=\s*["']viewport["']/i.test(text) && !allowRule('viewport-meta')) {
+    push(0, 'viewport-meta', 'fail', '缺少 viewport meta，手机端会按 980px 渲染');
+  }
+  if (isHtml && !/<title>\s*[^<\s]/i.test(text) && !allowRule('title-missing')) {
+    push(0, 'title-missing', 'warn', '缺少有内容的 <title>');
+  }
+
+  const tagRe = /<(img|input|button|div|span|h[1-6])\b[^>]*>/gi;
+  let tag: RegExpExecArray | null;
+  let lastHeading = 0;
+  while ((tag = tagRe.exec(text))) {
+    const raw = tag[0];
+    const name = tag[1]!.toLowerCase();
+    const line = lineAt(tag.index);
+    if (name === 'img' && !/\balt\s*=/i.test(raw) && !allowRule('img-alt')) {
+      push(line, 'img-alt', 'fail', '图片缺少 alt（装饰图用 alt=""）');
+    }
+    if (name === 'div' || name === 'span') {
+      const clickable = /\bonClick\s*=|\bonclick\s*=/i.test(raw);
+      if (clickable && !/\brole\s*=/.test(raw) && !/\btabindex\s*=/i.test(raw) && !allowRule('click-semantics')) {
+        push(line, 'click-semantics', 'fail', '可点击的 div/span 需要 role 和 tabindex，或改用 button');
+      }
+    }
+    if (name === 'h1' || name === 'h2' || name === 'h3' || name === 'h4' || name === 'h5' || name === 'h6') {
+      if (!isHtml) continue;
+      const level = Number(name[1]);
+      if (lastHeading && level > lastHeading + 1 && !allowRule('heading-order')) {
+        push(line, 'heading-order', 'warn', `标题从 h${lastHeading} 跳到 h${level}`);
+      }
+      lastHeading = level;
+    }
+  }
+
+  if (isHtml && /<h[1-6]\b/i.test(text) && !/<h1\b/i.test(text) && !allowRule('heading-order')) {
+    push(0, 'heading-order', 'warn', '页面没有 h1，第一个标题应从 h1 开始');
+  }
+
+  const ids = new Map<string, number>();
+  for (const match of text.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)) {
+    const id = match[1]!;
+    if (ids.has(id)) {
+      push(lineAt(match.index ?? 0), 'duplicate-id', 'fail', `重复 id="${id}"`);
+    } else {
+      ids.set(id, lineAt(match.index ?? 0));
+    }
+  }
+
+  for (const match of text.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) {
+    const attrs = match[1] ?? '';
+    const body = (match[2] ?? '').replace(/<[^>]+>/g, '').trim();
+    if (!body && !/\baria-label\s*=/.test(attrs) && !allowRule('button-name')) {
+      push(lineAt(match.index ?? 0), 'button-name', 'warn', '按钮没有文字或 aria-label');
+    }
+  }
+
+  for (const match of text.matchAll(/<input\b([^>]*)>/gi)) {
+    const attrs = match[1] ?? '';
+    if (/\btype\s*=\s*["'](?:hidden|file|submit|button|reset)["']/i.test(attrs)) continue;
+    if (/\b(?:aria-label|aria-labelledby|id)\s*=/i.test(attrs)) continue;
+    const before = text.slice(0, match.index ?? 0);
+    if (before.lastIndexOf('<label') > before.lastIndexOf('</label>')) continue;
+    if (!allowRule('input-label')) {
+      push(lineAt(match.index ?? 0), 'input-label', 'warn', '输入框缺少 label 或 aria-label');
+    }
+  }
+
+  if (/(?:^|[;{\s])height\s*:\s*100vh/i.test(text) && !/100dvh/i.test(text) && !allowRule('vh-mobile')) {
+    const index = text.search(/(?:^|[;{\s])height\s*:\s*100vh/i);
+    push(lineAt(index), 'vh-mobile', 'warn', '100vh 在手机浏览器会被地址栏截断，用 100dvh');
+  }
+
+  if (
+    /outline\s*:\s*(?:none|0)\b/i.test(text) &&
+    !/:focus-visible/i.test(text) &&
+    !/:focus(?!-visible)[^{]*\{[^}]*(?:box-shadow|border-color|background(?:-color)?\s*:)/i.test(text) &&
+    !allowRule('focus-visible')
+  ) {
+    const index = text.search(/outline\s*:\s*(?:none|0)\b/i);
+    push(lineAt(index), 'focus-visible', 'warn', '去掉了 outline，但没有 :focus 替代焦点样式');
+  }
+
   return violations;
 }
 

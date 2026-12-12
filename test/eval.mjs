@@ -47,6 +47,8 @@ async function main() {
     '复杂度预算',
     '执行与安全',
     '验收',
+    'UI 交付',
+    '插件',
     'AGENT.md',
   ]) {
     check(`提示词包含「${section}」`, prompt.includes(section));

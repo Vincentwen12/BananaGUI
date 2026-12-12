@@ -271,7 +271,8 @@ Run `/env` to print this template. `AGENT.md` is runtime input only, never writt
 ## UI audit
 
 - Call `ui_audit` before delivering UI, or let `write_file` / `edit_file` trigger it automatically.
-- With `uiGuard: enforce` (default), a failed audit forces a rewrite in the same turn; after 3 attempts the turn stops and cannot claim completion.
+- After HTML/CSS changes, call `ui_check`: it renders the page at 1440 and 390, checks horizontal overflow, text overflow, contrast, tap targets, console errors and 404s, and saves screenshots.
+- With `uiGuard: enforce` (default), a failed static audit or runtime check forces a rewrite in the same turn; after 3 attempts the turn stops and cannot claim completion.
 - `node scripts/check-ui.mjs <file-or-dir>` scans any project.
 - Rule IDs, bad/good examples, and the checklist live in `docs/design/`.
 - The GUI Review panel adds a "Verify" tab: plan state, task progress, fact count, unknowns, next steps, and the latest `/verify` test/build results.

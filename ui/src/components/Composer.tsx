@@ -452,6 +452,7 @@ export function Composer(props: { app: AppState }) {
               <input
                 class="model-search"
                 type="search"
+                aria-label="搜索模型"
                 placeholder="搜索模型"
                 value={modelQuery()}
                 onInput={(event) => setModelQuery(event.currentTarget.value)}

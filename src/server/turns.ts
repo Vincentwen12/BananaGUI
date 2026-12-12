@@ -2,15 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { bananaHome, formatPreferences, resolveProvider } from '../config/config.ts';
 import { runTurn } from '../agent/loop.ts';
-import type { UMessage } from '../providers/types.ts';
 import type { MessageAttachment } from '../providers/types.ts';
 import { estimateTokens } from '../agent/context.ts';
 import { estimateCost, resolvePricing } from '../providers/pricing.ts';
 import { BackupStore, newTurnId } from '../session/backups.ts';
-import { deriveTitle } from '../session/store.ts';
 import type { Session } from '../session/store.ts';
 import { TraceWriter } from '../session/trace.ts';
-import { allTools, summarizeInput, type ApprovalKind, type Tool } from '../tools/index.ts';
+import { summarizeInput, type ApprovalKind, type Tool } from '../tools/index.ts';
 import type { ToolResult } from '../tools/types.ts';
 import type { GuiState } from './state.ts';
 import type { ServerEvent } from './protocol.ts';
@@ -42,6 +40,7 @@ const PLAN_TOOLS = new Set([
   'memory_write',
   'memory_read',
   'ui_audit',
+  'ui_check',
 ]);
 
 const PLAN_PROMPT = [
@@ -524,6 +523,8 @@ export async function runGuiTurn(
   await recorder.commit().catch(() => {});
   for (const approval of [...state.pendingApprovals.values()]) approval.resolve(false);
   state.activeTurn = null;
+  // 允许 agent 在回合里给自己写插件；下一轮就能用
+  await state.reloadTools().catch(() => {});
 
   host.broadcast({
     type: 'turn_end',
@@ -542,21 +543,14 @@ export async function runGuiTurn(
     plan: state.session.plan ?? null,
     planCreated,
   });
+  // 标题润色放在 turn_end 之后：前端已经看到回复，模型慢一点也无所谓；失败就保留截断标题。
+  if (!failedTurn && (await state.autoTitle().catch(() => false))) {
+    host.broadcast({ type: 'session', session: state.session });
+    host.broadcast({ type: 'sessions', sessions: await state.sessionSummaries() });
+  }
   return planCreated;
 }
 
 export function planItemsForDisplay(session: Session): Array<Record<string, unknown>> {
   return (session.plan?.items ?? []).map((item) => ({ ...item }));
-}
-
-export function allToolNames(): string[] {
-  return allTools.map((tool) => tool.name);
-}
-
-export function titleFrom(input: string): string {
-  return deriveTitle(input);
-}
-
-export function messageCount(messages: UMessage[]): number {
-  return messages.length;
 }

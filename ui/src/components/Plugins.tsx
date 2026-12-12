@@ -48,6 +48,12 @@ export function Plugins(props: { app: AppState }) {
             onInput={(event) => setQuery(event.currentTarget.value)}
           />
         </label>
+        <Show when={state.info?.pluginErrors?.length}>
+          <div class="plugin-errors">
+            <strong>{props.app.lang() === 'zh' ? '未加载的插件' : 'Plugins not loaded'}</strong>
+            <For each={state.info?.pluginErrors ?? []}>{(error) => <code>{error}</code>}</For>
+          </div>
+        </Show>
         <div class="plugins-body">
           <For each={groups()}>
             {(group) => (

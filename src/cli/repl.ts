@@ -16,6 +16,7 @@ import { deriveTitle } from '../session/store.ts';
 import { BackupStore, newTurnId } from '../session/backups.ts';
 import { TraceWriter } from '../session/trace.ts';
 import { type ApprovalKind, type Tool, type ToolContext } from '../tools/index.ts';
+import { READ_ONLY_TOOL_NAMES } from '../tools/types.ts';
 import { summarizeInput } from '../tools/index.ts';
 import { resolvePath } from '../tools/fs.ts';
 import { type CommandContext, commands, findCommand, suggestCommand } from './commands.ts';
@@ -368,7 +369,7 @@ export async function startRepl(options: ReplOptions): Promise<{ hadError: boole
     let reasoningOpen = false;
     let streamedInTool = false;
     let toolStartedAt = 0;
-    const readTools = new Set(['read_file', 'list_dir', 'glob', 'grep']);
+    const readTools = READ_ONLY_TOOL_NAMES;
     let readGroup: { count: number; startedAt: number; failed: boolean } | null = null;
     const flushReadGroup = (): void => {
       if (!readGroup) return;

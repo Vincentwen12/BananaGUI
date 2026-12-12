@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import type { Permissions, SearchConfig } from '../config/config.ts';
 import { isContextOverflowError } from '../providers/http.ts';
 import type { MessageAttachment, Provider, ToolCall, UMessage, Usage } from '../providers/types.ts';
 import type { NativeSearchConfig } from '../tools/types.ts';
+import { READ_ONLY_TOOL_NAMES } from '../tools/types.ts';
 import type { ReasoningLevel } from '../providers/reasoning.ts';
+import { auditText } from '../util/ui-audit.ts';
 import {
   type ApprovalKind,
   type FactItem,
@@ -143,8 +147,34 @@ export async function runTurn(
   const startedAt = Date.now();
   let budgetNotified = false;
   const uiIssues = new Map<string, NonNullable<ToolResult['meta']>['uiViolations']>();
+  const uiPages = new Set<string>();
+  const uiRuntimeChecked = new Set<string>();
   let uiFixAttempts = 0;
   let uiWarned = false;
+
+  const UI_WRITE_TOOLS = new Set(['write_file', 'edit_file']);
+  const UI_EXTENSIONS = new Set(['.html', '.htm', '.css', '.jsx', '.tsx', '.vue', '.svelte', '.js']);
+  const strictTokens = (): boolean => existsSync(join(deps.toolsWorkspace, 'design-tokens.json'));
+
+  /** 写完 UI 文件立刻重审，避免“审计一次、终身有效”。 */
+  const auditWritten = (call: ToolCall): void => {
+    if (!UI_WRITE_TOOLS.has(call.name)) return;
+    const input = (call.input && typeof call.input === 'object' ? call.input : {}) as Record<string, unknown>;
+    if (typeof input.path !== 'string') return;
+    const file = resolve(deps.toolsWorkspace, input.path);
+    if (!UI_EXTENSIONS.has(extname(file).toLowerCase()) || !existsSync(file)) return;
+    uiIssues.delete(file);
+    uiRuntimeChecked.delete(file);
+    if (/\.html?$/i.test(file)) uiPages.add(file);
+    try {
+      const fails = auditText(file, readFileSync(file, 'utf8'), { strictTokens: strictTokens() }).filter(
+        (item) => item.severity === 'fail',
+      );
+      if (fails.length) uiIssues.set(file, fails);
+    } catch {
+      /* 读不到就等 ui_audit 再报 */
+    }
+  };
 
   const overBudget = (): boolean => {
     const tokens = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
@@ -276,22 +306,59 @@ export async function runTurn(
         });
         continue;
       }
+      const unchecked = [...uiPages].filter((file) => !uiRuntimeChecked.has(file));
+      if (unchecked.length && deps.uiGuard === 'enforce') {
+        uiFixAttempts += 1;
+        if (uiFixAttempts > 3) {
+          return {
+            messages: convo,
+            steps,
+            usage,
+            stopReason: 'quality_gate',
+            error: `页面没有通过运行时检查：\n${unchecked.join('\n')}`,
+            compacted,
+          };
+        }
+        deps.onNotice?.('页面还没跑运行时检查，要求先 ui_check。');
+        convo.push({
+          role: 'user',
+          content:
+            '这些页面还没有做真实渲染检查，不能交付：\n' +
+            unchecked.map((file) => `- ${file}`).join('\n') +
+            '\n请调用 ui_check（path 指向页面或目录），修掉溢出、对比度、控制台报错后再结束。',
+        });
+        continue;
+      }
       return { messages: convo, steps, usage, stopReason: 'done', compacted };
     }
 
     // 只读工具可以并发跑，并在同一轮里复用完全相同的调用结果。
     // 写文件 / shell 仍然串行，避免顺序和副作用被打乱。
-    const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep']);
     const toolCache = new Map<string, ToolResult>();
     const recordResult = (call: ToolCall, toolResult: ToolResult): void => {
       deps.onToolEnd?.(call.name, toolResult, call.id);
       if (toolResult.meta?.uiFiles) {
+        const fails = (toolResult.meta.uiViolations ?? []).filter((item) => item.severity === 'fail');
+        const runtime = (rule: string): boolean =>
+          /^(?:overflow-x|text-overflow|contrast|tap-target|console|network|screenshot)(?:@|$)/.test(rule);
         for (const file of toolResult.meta.uiFiles) {
-          const fails = (toolResult.meta.uiViolations ?? []).filter((item) => item.severity === 'fail');
-          if (fails.length) uiIssues.set(file, fails);
-          else uiIssues.delete(file);
+          if (call.name === 'ui_audit') {
+            if (fails.length) uiIssues.set(file, fails);
+            else uiIssues.delete(file);
+          } else if (call.name === 'ui_check') {
+            const kept = (uiIssues.get(file) ?? []).filter((item) => item && !runtime(item.rule));
+            const merged = [...kept, ...fails];
+            if (merged.length) uiIssues.set(file, merged);
+            else uiIssues.delete(file);
+          } else if (fails.length) {
+            uiIssues.set(file, [...(uiIssues.get(file) ?? []), ...fails]);
+          }
         }
       }
+      if (toolResult.meta?.uiCheckFiles) {
+        for (const file of toolResult.meta.uiCheckFiles) uiRuntimeChecked.add(file);
+      }
+      if (toolResult.ok) auditWritten(call);
       convo.push({
         role: 'tool',
         toolCallId: call.id,
@@ -331,13 +398,13 @@ export async function runTurn(
         continue;
       }
 
-      if (READ_ONLY_TOOLS.has(call.name)) {
+      if (READ_ONLY_TOOL_NAMES.has(call.name)) {
         // 收集连续的只读调用一起执行；保持结果顺序与模型请求一致。
         const batch: Array<{ call: ToolCall; input: Record<string, unknown> }> = [];
         let cursor = index;
         while (
           cursor < calls.length &&
-          READ_ONLY_TOOLS.has(calls[cursor]!.name) &&
+          READ_ONLY_TOOL_NAMES.has(calls[cursor]!.name) &&
           tools.has(calls[cursor]!.name)
         ) {
           const item = calls[cursor]!;

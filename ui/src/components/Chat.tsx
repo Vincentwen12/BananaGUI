@@ -1,8 +1,9 @@
 import { For, Index, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import type { JSX } from 'solid-js';
 import { Icon } from './Icon';
 import { Dots } from './ui';
 import type { AppState } from '../state/app';
-import type { SessionMessage } from '../lib/api';
+import type { SessionMessage, TodoItem } from '../lib/api';
 import { renderMarkdown, plainSummary } from '../lib/markdown';
 import { summaryOf, stripReasoningSignature } from '../lib/reasoning';
 import { formatDuration } from '../lib/format';
@@ -86,6 +87,7 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   todo_write: ['更新任务', 'Update tasks'],
   todo_read: ['读取任务', 'Read tasks'],
   ui_audit: ['检查界面', 'Audit UI'],
+  ui_check: ['渲染检查', 'Check rendered UI'],
 };
 
 function toolLabel(name: string, zh: boolean): string {
@@ -103,72 +105,151 @@ function ToolOutput(props: { text?: string; running: boolean; waiting: string; e
   return <pre class="tool-output" ref={el}>{props.text ?? (props.running ? props.waiting : props.empty)}</pre>;
 }
 
-function ToolList(props: { app: AppState; calls: NonNullable<SessionMessage['toolCalls']>; live: boolean }) {
+type ToolCall = NonNullable<SessionMessage['toolCalls']>[number];
+
+const READ_TOOLS = new Set(['read_file', 'list_dir', 'glob', 'grep']);
+
+/** 连续的只读工具合并成一组，避免一次探索刷出十几行。 */
+function groupToolCalls(calls: ToolCall[]): ToolCall[][] {
+  const groups: ToolCall[][] = [];
+  for (const call of calls) {
+    const last = groups[groups.length - 1];
+    if (READ_TOOLS.has(call.name) && last && READ_TOOLS.has(last[0]!.name)) last.push(call);
+    else groups.push([call]);
+  }
+  return groups;
+}
+
+function groupStatus(group: ToolCall[]): 'running' | 'fail' | 'ok' {
+  if (group.some((call) => call.status === 'running')) return 'running';
+  if (group.some((call) => call.status === 'fail')) return 'fail';
+  return 'ok';
+}
+
+const manualOpen = new Map<string, boolean>();
+
+/** 运行中的工具自动展开；用户手动点过以后就按用户的选择来，重渲染也不丢。 */
+function ToolItem(props: { id: string; status: () => 'running' | 'fail' | 'ok'; summary: JSX.Element; children?: JSX.Element }) {
+  let el: HTMLDetailsElement | undefined;
+  createEffect(() => {
+    if (!el) return;
+    const auto = props.status() === 'running';
+    el.open = manualOpen.get(props.id) ?? auto;
+  });
+  return (
+    <details
+      class="tool-item"
+      ref={el}
+      onClick={(event) => {
+        const target = event.target as Element | null;
+        if (!target?.closest('summary')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!el) return;
+        const next = !el.open;
+        manualOpen.set(props.id, next);
+        el.open = next;
+      }}
+    >
+      <summary class="tool-row">{props.summary}</summary>
+      {props.children}
+    </details>
+  );
+}
+
+function ToolList(props: { app: AppState; calls: ToolCall[] }) {
   const { t } = props.app;
   const zh = () => props.app.lang() === 'zh';
   const label = (name: string) => toolLabel(name, zh());
-  const failed = () => props.calls.filter((call) => call.status === 'fail').length;
-  const activeIndex = () => {
-    for (let i = props.calls.length - 1; i >= 0; i -= 1) {
-      if (props.calls[i]?.status === 'running') return i;
-    }
-    return -1;
-  };
-  const active = () => (activeIndex() >= 0 ? props.calls[activeIndex()] : undefined);
+  const groups = createMemo(() => groupToolCalls(props.calls));
+  const running = () => props.calls.some((call) => call.status === 'running');
+
   const [now, setNow] = createSignal(Date.now());
   createEffect(() => {
-    if (!active()) return;
+    if (!running()) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     onCleanup(() => window.clearInterval(timer));
   });
-  const elapsed = (call: NonNullable<SessionMessage['toolCalls']>[number]): string => {
+
+  const elapsed = (call: ToolCall): string => {
     if (call.status !== 'running') return formatDuration(call.durationMs);
     if (!call.startedAt) return '…';
     return formatDuration(now() - call.startedAt);
   };
+  const groupElapsed = (group: ToolCall[]): string => {
+    let ms = 0;
+    for (const call of group) {
+      if (call.status === 'running') ms += call.startedAt ? now() - call.startedAt : 0;
+      else ms += call.durationMs ?? 0;
+    }
+    return formatDuration(ms);
+  };
+
   return (
-    <details class="tools" open={Boolean(active()) || failed() > 0}>
-      <summary class="tools-head">
-        <span class={`tool-dot ${failed() ? 'fail' : props.live ? 'running' : 'ok'}`} />
-        <Show
-          when={active()}
-          fallback={<span>{t().tools} · {props.calls.length}</span>}
-        >
-          <span class="tools-current">
-            {zh() ? '正在' : 'Running '}{label(active()!.name)}
-            <Show when={active()!.summary}>
-              <span class="tools-current-detail"> · {active()!.summary}</span>
-            </Show>
-          </span>
-        </Show>
-        <span class="spacer" />
-        <Show when={failed()}>
-          <span class="tag danger">{failed()} {t().failed}</span>
-        </Show>
-        <Icon name="chevron" class="chev" />
-      </summary>
-      <div class="tool-list">
-        <Index each={props.calls}>
-          {(call, index) => (
-            <details class="tool-item" open={call().status === 'fail' || index === activeIndex()}>
-              <summary class="tool-row">
-                <span class={`tool-dot ${call().status ?? 'ok'}`} />
-                <span class="tool-name" title={call().name}>{label(call().name)}</span>
-                <span class="tool-summary">{call().summary ?? ''}</span>
-                <span class="tool-time">{elapsed(call())}</span>
-              </summary>
+    <div class="tools">
+      <For each={groups()}>
+        {(group) => {
+          const first = group[0]!;
+          if (group.length > 1) {
+            return (
+              <ToolItem
+                id={first.id}
+                status={() => groupStatus(group)}
+                summary={
+                  <>
+                    <span class={`tool-dot ${groupStatus(group)}`} />
+                    <span class="tool-name">{zh() ? '已查看' : 'Explored'}</span>
+                    <span class="tool-summary">{zh() ? `${group.length} 个文件` : `${group.length} files`}</span>
+                    <span class="tool-time">{groupElapsed(group)}</span>
+                    <Icon name="chevron" class="chev" />
+                  </>
+                }
+              >
+                <div class="tool-files">
+                  <For each={group}>
+                    {(call) => (
+                      <div class="tool-file-wrap">
+                        <div class="tool-file">
+                          <span class={`tool-dot ${call.status ?? 'ok'}`} />
+                          <span class="tool-file-detail" title={label(call.name)}>{call.summary ?? label(call.name)}</span>
+                          <span class="tool-time">{elapsed(call)}</span>
+                        </div>
+                        <Show when={call.status === 'fail' && call.output}>
+                          <pre class="tool-file-error">{call.output}</pre>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </ToolItem>
+            );
+          }
+          return (
+            <ToolItem
+              id={first.id}
+              status={() => groupStatus(group)}
+              summary={
+                <>
+                  <span class={`tool-dot ${groupStatus(group)}`} />
+                  <span class="tool-name" title={first.name}>{label(first.name)}</span>
+                  <span class="tool-summary">{first.summary ?? ''}</span>
+                  <span class="tool-time">{elapsed(first)}</span>
+                  <Icon name="chevron" class="chev" />
+                </>
+              }
+            >
               <ToolOutput
-                text={call().output}
-                running={call().status === 'running'}
+                text={first.output}
+                running={first.status === 'running'}
                 waiting={t().waitingOutput}
                 empty={t().noOutput}
               />
-            </details>
-          )}
-        </Index>
-      </div>
-    </details>
+            </ToolItem>
+          );
+        }}
+      </For>
+    </div>
   );
 }
 
@@ -203,10 +284,6 @@ function Message(props: { app: AppState; message: SessionMessage; live: boolean;
       when={props.message.role === 'user'}
       fallback={
         <article class="msg assistant">
-          <div class="who">
-            <Icon name="leaf" />
-            <span>Banana</span>
-          </div>
           <Show when={props.live && progress()}>
             {(item) => (
               <div class="msg-progress">
@@ -232,7 +309,7 @@ function Message(props: { app: AppState; message: SessionMessage; live: boolean;
             <Reasoning text={props.message.reasoning!} live={props.live} zh={props.app.lang() === 'zh'} />
           </Show>
           <Show when={props.message.toolCalls?.length}>
-            <ToolList app={props.app} calls={props.message.toolCalls!} live={props.live} />
+            <ToolList app={props.app} calls={props.message.toolCalls!} />
           </Show>
           <div class="body">
             <Show when={props.message.content}>
@@ -282,6 +359,23 @@ const STARTERS = [
   { key: 3, title: 'starter4', sub: 'starter4sub' },
 ] as const;
 
+type PlanGroup = { phase?: string; entries: Array<{ item: TodoItem; index: number }> };
+
+/** 计划条目按阶段聚合，保留条目原始顺序与原始序号；没有阶段时整份计划就是一组。 */
+function groupByPhase(items: TodoItem[]): PlanGroup[] {
+  const groups: PlanGroup[] = [];
+  items.forEach((item, index) => {
+    const key = item.phase ?? '';
+    let group = groups.find((candidate) => (candidate.phase ?? '') === key);
+    if (!group) {
+      group = { phase: item.phase, entries: [] };
+      groups.push(group);
+    }
+    group.entries.push({ item, index });
+  });
+  return groups;
+}
+
 export function ChatThread(props: { app: AppState }) {
   const { state, t } = props.app;
   let thread: HTMLDivElement | undefined;
@@ -292,6 +386,21 @@ export function ChatThread(props: { app: AppState }) {
 
   const messages = () => props.app.visibleMessages();
   const plan = () => props.app.pendingPlan();
+  const planGroups = createMemo(() => groupByPhase(plan()?.items ?? []));
+
+  /** 计划卡片的整体状态文案：待批准 / 执行中 / 已完成 / 已批准。 */
+  const planTag = createMemo(() => {
+    const value = plan();
+    if (!value) return '';
+    if (value.status === 'pending') return t().planWaitingApproval;
+    const todos = state.session?.todos ?? [];
+    if (todos.length && todos.every((item) => item.status === 'done')) return t().planDone;
+    if (todos.some((item) => item.status === 'done' || item.status === 'in_progress')) return t().planRunning;
+    return t().planApproved;
+  });
+
+  const itemStateLabel = (status: string) =>
+    status === 'done' ? t().planItemDone : status === 'in_progress' ? t().planItemRunning : t().planItemTodo;
 
   function nearBottom() {
     if (!thread) return true;
@@ -360,6 +469,11 @@ export function ChatThread(props: { app: AppState }) {
         ref={thread}
         onWheel={(event) => {
           if (event.deltaY < 0) release();
+        }}
+        onPointerDown={(event) => {
+          // 点开历史工具卡片时停止自动贴底，否则一展开就被拽回最新消息
+          const target = event.target as Element | null;
+          if (target?.closest('details, summary')) release();
         }}
         onTouchMove={() => {
           if (!nearBottom()) release();
@@ -431,46 +545,52 @@ export function ChatThread(props: { app: AppState }) {
               )}
             </Index>
             <Show when={plan() && plan()!.status !== 'cancelled'}>
-              <section class={`plan-card ${plan()!.status}`}>
-                <header class="plan-head">
+              <details class={`plan-card ${plan()!.status}`} open={plan()!.status === 'pending'}>
+                <summary class="plan-head">
                   <Icon name="list" />
                   <h3>{t().plan}</h3>
                   <span class="spacer" />
-                  <span class={`tag ${plan()!.status === 'approved' ? 'ok' : 'warn'}`}>
-                    {plan()!.status === 'pending'
-                      ? '等待批准'
-                      : (() => {
-                          const todos = state.session?.todos ?? [];
-                          if (todos.length && todos.every((item) => item.status === 'done')) return '已完成';
-                          if (todos.some((item) => item.status === 'done' || item.status === 'in_progress')) return '执行中';
-                          return '已批准';
-                        })()}
-                  </span>
-                </header>
+                  <span class={`tag ${plan()!.status === 'approved' ? 'ok' : 'warn'}`}>{planTag()}</span>
+                  <Icon name="chevron" class="chev" />
+                </summary>
                 <Show when={plan()!.summary}>
                   <div class="plan-summary md" innerHTML={renderMarkdown(plan()!.summary!)} />
                 </Show>
-                <Show when={plan()!.items?.length}>
-                  <ol class="plan-items">
-                    <For each={plan()!.items}>
-                      {(item, index) => {
-                        const status = () => {
-                          if (plan()!.status !== 'approved') return item.status;
-                          const todos = state.session?.todos ?? [];
-                          return (todos.find((todo) => todo.text === item.text) ?? todos[index()])?.status ?? item.status;
-                        };
-                        return (
-                          <li class={`plan-item ${status()}`}>
-                            <span class="plan-index">{String(index() + 1).padStart(2, '0')}</span>
-                            <span class="plan-text">{item.text}</span>
-                            <span class="plan-state">
-                              {status() === 'done' ? '完成' : status() === 'in_progress' ? '进行中' : '待办'}
-                            </span>
-                          </li>
-                        );
-                      }}
+                <Show when={planGroups().length}>
+                  <div class="plan-body">
+                    <For each={planGroups()}>
+                      {(group) => (
+                        <div class="plan-group">
+                          <Show when={group.phase}>
+                            <div class="plan-phase">{group.phase}</div>
+                          </Show>
+                          <ol class="plan-items">
+                            <For each={group.entries}>
+                              {(entry) => {
+                                const status = () => {
+                                  const value = plan();
+                                  if (!value || value.status !== 'approved') return entry.item.status;
+                                  const todos = state.session?.todos ?? [];
+                                  const matched = todos.find((todo) => todo.text === entry.item.text);
+                                  if (matched) return matched.status;
+                                  // 条目和 todo 一一对应时才按下标兜底，避免错位显示别人的状态
+                                  if (todos.length === (value.items?.length ?? 0)) return todos[entry.index]?.status ?? entry.item.status;
+                                  return entry.item.status;
+                                };
+                                return (
+                                  <li class={`plan-item ${status()}`}>
+                                    <span class="plan-index">{String(entry.index + 1).padStart(2, '0')}</span>
+                                    <span class="plan-text">{entry.item.text}</span>
+                                    <span class="plan-state">{itemStateLabel(status())}</span>
+                                  </li>
+                                );
+                              }}
+                            </For>
+                          </ol>
+                        </div>
+                      )}
                     </For>
-                  </ol>
+                  </div>
                 </Show>
                 <Show when={plan()!.status === 'pending'}>
                   <div class="plan-actions">
@@ -482,7 +602,7 @@ export function ChatThread(props: { app: AppState }) {
                     </button>
                   </div>
                 </Show>
-              </section>
+              </details>
             </Show>
           </div>
         </Show>
@@ -491,7 +611,7 @@ export function ChatThread(props: { app: AppState }) {
       <button
         class={`jump${showJump() ? ' show' : ''}`}
         type="button"
-        title="回到最新"
+        title={t().jumpLatest}
         tabIndex={showJump() ? 0 : -1}
         onClick={() => toBottom(true)}
       >

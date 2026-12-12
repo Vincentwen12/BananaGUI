@@ -428,6 +428,7 @@ function BrowserDock() {
         </button>
         <input
           class="browser-url"
+          aria-label="网页地址"
           value={input()}
           spellcheck={false}
           onInput={(event) => setInput(event.currentTarget.value)}

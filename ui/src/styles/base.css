@@ -260,7 +260,7 @@ pre {
   *,
   *::before,
   *::after {
-    animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important; /* ui-allow: no-important — reduced-motion 标准写法 */
+    transition-duration: 0.001ms !important; /* ui-allow: no-important — reduced-motion 标准写法 */
   }
 }

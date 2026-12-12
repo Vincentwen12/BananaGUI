@@ -49,8 +49,8 @@ export interface Session {
   mode?: AgentMode;
   /** 思考强度，默认 standard。 */
   reasoning?: ReasoningLevel;
-  /** auto 允许模型生成标题；user 表示用户手动改过，不再覆盖。 */
-  titleSource?: 'auto' | 'user';
+  /** auto 表示还是首条消息的截断标题（等模型润色）；ai 表示已由模型生成；user 表示用户手动改过，不再覆盖。 */
+  titleSource?: 'auto' | 'ai' | 'user';
   /** Plan 模式下生成、等待用户批准的计划。 */
   plan?: SessionPlan;
 }
@@ -169,7 +169,8 @@ export class SessionStore {
         mode: parsed.mode === 'plan' ? 'plan' : 'build',
         reasoning:
           parsed.reasoning === 'fast' || parsed.reasoning === 'deep' ? parsed.reasoning : 'standard',
-        titleSource: parsed.titleSource === 'user' ? 'user' : 'auto',
+        titleSource:
+          parsed.titleSource === 'user' ? 'user' : parsed.titleSource === 'ai' ? 'ai' : 'auto',
       };
     } catch {
       return null;
@@ -194,7 +195,7 @@ export class SessionStore {
         try {
           const parsed = JSON.parse(await readFile(join(this.dir, file), 'utf8')) as Session;
           const summary = this.summaryOf(parsed);
-          void writeFile(this.metaPath(id), `${JSON.stringify(summary, null, 2)}\n`, 'utf8').catch(
+          await writeFile(this.metaPath(id), `${JSON.stringify(summary, null, 2)}\n`, 'utf8').catch(
             () => {},
           );
           return summary;

@@ -15,9 +15,10 @@ import {
 import { buildTimeline, groupSessions, toolSummary } from '../lib/format';
 import { dictionaries, type Lang } from '../lib/i18n';
 import { hasSeenGuide } from '../lib/guide';
+import { readLang, readNumber, readTheme, type ThemeMode } from '../lib/prefs';
 
+export type { ThemeMode } from '../lib/prefs';
 export type DockTab = 'terminal' | 'browser' | 'files' | 'tasks' | 'verify' | 'info' | 'control';
-export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface UiImage {
   id: string;
@@ -81,33 +82,6 @@ declare global {
   }
 }
 
-function readTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem('banana-theme-mode');
-    if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
-    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
-function readLang(): Lang {
-  try {
-    return localStorage.getItem('banana-lang') === 'en' ? 'en' : 'zh';
-  } catch {
-    return 'zh';
-  }
-}
-
-function readNumber(key: string, fallback: number): number {
-  try {
-    const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function createAppState() {
   const [themeMode, setThemeModeSignal] = createSignal<ThemeMode>(readTheme());
   const [lang, setLangSignal] = createSignal<Lang>(readLang());
@@ -146,6 +120,8 @@ export function createAppState() {
     approval: null as { id: string; summary?: string; kind?: string } | null,
     toasts: [] as Toast[],
     settingsOpen: false,
+    workspaceOpen: false,
+    workspaceBusy: false,
     pluginsOpen: false,
     paletteOpen: false,
     paletteQuery: '',
@@ -644,6 +620,19 @@ export function createAppState() {
       case 'turn_end': {
         flushStream();
         setState('running', false);
+        // 断线或漏事件时避免工具卡永远转圈、永远自动展开
+        setState('messages', (list) =>
+          list.map((message) =>
+            message.toolCalls?.some((call) => call.status === 'running')
+              ? {
+                  ...message,
+                  toolCalls: message.toolCalls.map((call) =>
+                    call.status === 'running' ? { ...call, status: 'ok' as const } : call,
+                  ),
+                }
+              : message,
+          ),
+        );
         if (event.error) {
           setState('status', String(event.error));
           updateAssistant(turnId, (message) => ({
@@ -1021,22 +1010,55 @@ export function createAppState() {
   }
 
   async function switchWorkspace(path?: string) {
-    let target = path;
-    if (!target) {
-      target = (await window.bananaDesktop?.selectDirectory?.()) ?? undefined;
-      if (!target) {
-        target = (await askPrompt({ title: '切换工作区', label: '绝对路径', value: state.info?.workspace ?? '' })) ?? undefined;
-      }
+    if (!path) {
+      openWorkspace();
+      return;
     }
-    if (!target) return;
+    if (state.workspaceBusy) return;
+    setState('workspaceBusy', true);
     try {
-      const data = await api.workspace(target, state.session?.id);
-      setState({ session: data.session, info: data.info, messages: data.session.messages ?? [] });
-      await refresh();
-      setState('filePreview', null);
+      const data = await api.workspace(path, state.session?.id);
+      setState({
+        session: data.session,
+        info: data.info,
+        messages: data.session.messages ?? [],
+        workspaceOpen: false,
+        filePreview: null,
+      });
       toast('工作区已切换', 'success');
+      // 会话列表和模型目录放后台刷新，不阻塞切换
+      void refresh();
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), 'error');
+    } finally {
+      setState('workspaceBusy', false);
+    }
+  }
+
+  /** 先试桌面桥接，再试服务端原生选择器；不行就让用户用内置目录浏览。 */
+  async function switchWorkspaceNative() {
+    if (state.workspaceBusy) return;
+    setState('workspaceBusy', true);
+    try {
+      const desktop = await window.bananaDesktop?.selectDirectory?.();
+      if (desktop) {
+        setState('workspaceBusy', false);
+        await switchWorkspace(desktop);
+        return;
+      }
+      const picked = await api.pickWorkspace();
+      if (!picked.supported) {
+        toast(picked.error ? `系统选择器不可用：${picked.error}` : '系统选择器不可用，请用下面的目录浏览', 'warn');
+        return;
+      }
+      if (picked.path) {
+        setState('workspaceBusy', false);
+        await switchWorkspace(picked.path);
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), 'error');
+    } finally {
+      setState('workspaceBusy', false);
     }
   }
 
@@ -1085,7 +1107,8 @@ export function createAppState() {
   async function toggleTool(name: string, enabled: boolean) {
     try {
       const data = await api.toggleTool(name, enabled);
-      setState('info', data.info);
+      // 只更新工具列表，避免整个 info 变化触发设置面板重排
+      setState('info', 'tools', data.info.tools);
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), 'error');
     }
@@ -1213,6 +1236,16 @@ export function createAppState() {
 
   function openSettings() {
     setState({ settingsOpen: true, paletteOpen: false, guideOpen: false });
+  }
+
+  function openWorkspace() {
+    setState({
+      workspaceOpen: true,
+      settingsOpen: false,
+      pluginsOpen: false,
+      paletteOpen: false,
+      guideOpen: false,
+    });
   }
 
   function openGuide() {
@@ -1383,6 +1416,8 @@ export function createAppState() {
     loadFiles,
     openFile,
     switchWorkspace,
+    switchWorkspaceNative,
+    openWorkspace,
     trustWorkspace,
     dismissTrust,
     saveSettings,

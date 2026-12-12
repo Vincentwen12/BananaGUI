@@ -169,6 +169,11 @@
   flex: none;
 }
 
+.side-search:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
 .side-search svg {
   width: 14px;
   height: 14px;
@@ -796,7 +801,7 @@
 }
 
 .terminal-host .xterm-viewport {
-  overflow-x: hidden !important;
+  overflow-x: hidden !important; /* ui-allow: no-important — 覆盖 xterm 内联样式 */
 }
 
 .dock-rail {

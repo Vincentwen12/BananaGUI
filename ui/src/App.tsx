@@ -6,6 +6,7 @@ import { ChatThread, ApprovalBar } from './components/Chat';
 import { Composer } from './components/Composer';
 import { Dock } from './components/Dock';
 import { Settings } from './components/Settings';
+import { WorkspacePicker } from './components/WorkspacePicker';
 import { Plugins } from './components/Plugins';
 import { Palette } from './components/Palette';
 import { Guide } from './components/Guide';
@@ -55,6 +56,9 @@ export default function App() {
       } else if (meta && event.key.toLowerCase() === 'n') {
         event.preventDefault();
         void app.newSession();
+      } else if (meta && event.key.toLowerCase() === 'o') {
+        event.preventDefault();
+        app.openWorkspace();
       } else if (meta && event.key === ',') {
         event.preventDefault();
         app.openSettings();
@@ -80,7 +84,7 @@ export default function App() {
       style={{ '--dock-width': `${state.dockWidth}px` }}
     >
       <Sidebar app={app} />
-      <div class="sidebar-scrim" onClick={() => app.setState('sidebarOpen', false)} />
+      <div class="sidebar-scrim" role="presentation" aria-hidden="true" onClick={() => app.setState('sidebarOpen', false)} />
 
       <main class="main">
         <header
@@ -99,16 +103,12 @@ export default function App() {
             <span class="topbar-meta">{modelLabel()}</span>
           </div>
           <span class="spacer" />
-          <span class={`conn${state.online ? '' : ' offline'}`} title={state.status}>
+          <span class={`conn${state.online ? '' : ' offline'}`} title={state.status} aria-label={state.online ? t().connected : t().offline}>
             <span class="dot" />
-            <span>{state.online ? t().connected : t().offline}</span>
           </span>
           <div class="topbar-actions">
             <button class="icon-btn sm" type="button" title={`${t().commandPalette} ${modKey()}+K`} aria-label={t().commandPalette} onClick={() => app.setState('paletteOpen', true)}>
               <Icon name="search" />
-            </button>
-            <button class="icon-btn sm terminal-quick" type="button" title={t().terminal} aria-label={t().terminal} onClick={() => app.setDock('terminal')}>
-              <Icon name="terminal" />
             </button>
             <button class={`icon-btn sm${state.dockOpen ? ' active' : ''}`} type="button" title="面板" aria-label="面板" onClick={() => app.toggleDock()}>
               <Icon name="panel" />
@@ -158,11 +158,12 @@ export default function App() {
             <Composer app={app} />
           </div>
           <Dock app={app} />
-          <div class="dock-scrim" onClick={() => app.setState('dockOpen', false)} />
+          <div class="dock-scrim" role="presentation" aria-hidden="true" onClick={() => app.setState('dockOpen', false)} />
         </div>
       </main>
 
       <Settings app={app} />
+      <WorkspacePicker app={app} />
       <Plugins app={app} />
       <Palette app={app} />
       <Guide app={app} />

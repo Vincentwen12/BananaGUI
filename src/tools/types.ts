@@ -70,6 +70,9 @@ export interface NativeSearchConfig {
   model: string;
 }
 
+/** 只读工具：可以并发执行，并在同一轮里复用相同结果。 */
+export const READ_ONLY_TOOL_NAMES = new Set(['read_file', 'list_dir', 'glob', 'grep']);
+
 export interface ToolResult {
   ok: boolean;
   /** 回灌给模型的内容。 */
@@ -86,6 +89,10 @@ export interface ToolResult {
       message: string;
     }>;
     uiFiles?: string[];
+    /** 已完成运行时检查的页面。 */
+    uiCheckFiles?: string[];
+    /** 浏览器不可用，运行时检查被跳过。 */
+    uiCheckSkipped?: boolean;
   };
 }
 

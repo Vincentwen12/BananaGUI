@@ -544,6 +544,9 @@ export const browserTools: Tool[] = [
   browserEval,
 ];
 
+/** 给 ui_check 复用同一个自动化浏览器，避免重复启动。 */
+export { ensure as automationPage };
+
 export async function closeAutomationBrowser(): Promise<void> {
   try {
     await browser?.close();

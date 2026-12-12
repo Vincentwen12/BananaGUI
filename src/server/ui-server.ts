@@ -21,6 +21,9 @@ import { version } from '../cli/ui.ts';
 import { GuiState } from './state.ts';
 import { discoverModels } from './models.ts';
 import { runGuiTurn, type TurnPayload } from './turns.ts';
+import { injectBrowserShim } from './browser-shim.ts';
+import { pickDirectory } from './workspace-picker.ts';
+import { listDirectories } from './fs-browse.ts';
 import { filePreview, fileTree, listFiles, safePath } from './files.ts';
 import { attachTerminal } from './terminal.ts';
 import type { ServerEvent, SettingsPatch } from './protocol.ts';
@@ -515,6 +518,18 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
       sendJson(response, 200, { session, info: state.publicInfo(isDesktop) });
       return;
     }
+    if (method === 'POST' && path === '/api/workspace/pick') {
+      sendJson(response, 200, await pickDirectory());
+      return;
+    }
+    if (method === 'GET' && path === '/api/fs/dirs') {
+      try {
+        sendJson(response, 200, listDirectories(url.searchParams.get('path') ?? ''));
+      } catch (error) {
+        throw new HttpError(400, error instanceof Error ? error.message : String(error));
+      }
+      return;
+    }
     if (method === 'POST' && path === '/api/trust') {
       await state.trustCurrentWorkspace();
       await refreshAll();
@@ -665,9 +680,7 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
               .replace(/(\ssrc=)(["']?)([^"'\s>]+)\2/i, (_m, eq, _q, value) => `${eq}"${proxied(value)}"`),
           );
       }
-      const base = finalUrl.replace(/"/g, '&quot;');
-      const inject = `<meta name="referrer" content="no-referrer"><base href="${base}"><script>(function(){const b=document.querySelector('base');const base=b?b.href:location.href;function p(u){try{const a=new URL(u,base);if(a.protocol!=='http:'&&a.protocol!=='https:')return u;return '/api/browser?url='+encodeURIComponent(a.href)}catch{return u}}function go(u){try{parent.postMessage({type:'banana-browser-nav',url:new URL(u,base).href},'*')}catch(e){}location.href=p(u)}document.addEventListener('click',function(e){const a=e.target&&e.target.closest?e.target.closest('a'):null;if(!a)return;const h=a.getAttribute('href');if(!h||h.startsWith('#')||h.startsWith('javascript:')||h.startsWith('mailto:'))return;e.preventDefault();go(a.href)},true);document.addEventListener('submit',function(e){const f=e.target;if(!f||!f.tagName||f.tagName!=='FORM')return;const m=(f.getAttribute('method')||'get').toLowerCase();if(m!=='get')return;e.preventDefault();const u=new URL(f.getAttribute('action')||base,base);try{new FormData(f).forEach(function(v,k){if(typeof v==='string')u.searchParams.set(k,v)})}catch(err){}go(u.href)},true)})();</script>`;
-      html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => `${tag}${inject}`) : `${inject}${html}`;
+      html = injectBrowserShim(html, finalUrl);
       // 代理页需要加载外部资源，不能套用 BananaUI 自己的 CSP。
       response.removeHeader('content-security-policy');
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });

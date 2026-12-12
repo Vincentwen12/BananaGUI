@@ -72,6 +72,20 @@ export function planCalls(text) {
       { name: 'write_file', args: { path: 'tmp/smoke-multi.txt', content: 'a\n' } },
       { name: 'shell', args: { command: 'echo second-call' } },
     ],
+    explore: [
+      { name: 'read_file', args: { path: 'package.json' } },
+      { name: 'read_file', args: { path: 'README.md' } },
+      { name: 'read_file', args: { path: 'src/index.ts' } },
+    ],
+    html: [
+      {
+        name: 'write_file',
+        args: {
+          path: 'tmp/bad.html',
+          content: '<html><body><h3>标题</h3><img src="a.png"><div onclick="go()">继续</div></body></html>',
+        },
+      },
+    ],
     plugin: [{ name: 'echo_plugin', args: { text: 'hello' } }],
   };
   return plans[kind] ?? plans.read;
@@ -150,6 +164,11 @@ export function createMockProvider() {
 
     // 压缩摘要请求：不带工具，直接返回纯文本摘要
     if (noTools) {
+      // 标题生成请求：返回一个短标题，方便测试断言
+      if (text.includes('起一个标题')) {
+        finishText('读取配置并跑通冒烟测试');
+        return;
+      }
       finishText('## 目标\n冒烟测试\n## 进展\n已读取 package.json\n## 关键事实\n\n- name=banana-cli\n## 下一步\n- 无');
       return;
     }

@@ -74,6 +74,8 @@ export interface AppConfig {
   showReasoning: boolean;
   /** 被停用的插件工具名（按 name 记录，文件改名不影响）。 */
   disabledPlugins: string[];
+  /** 最近打开过的工作区，最新的在前。 */
+  recentWorkspaces?: string[];
   /** 联网搜索：API Key、深度搜索和语言偏好。 */
   search: SearchConfig;
   /** 单轮预算；超出后在下一次模型调用前停止。 */
@@ -246,6 +248,13 @@ export function defaultSystemPrompt(workspace: string): string {
     '## 验收',
     '改了代码才跑测试 / 构建；没验证就别说“完成”；交付只说：改了什么 / 验证结果 / 未验证项。',
     '',
+    '## UI 交付',
+    '做网页或界面时先读 docs/design/principles.md、checklist.md。HTML 必须有 doctype、html lang、viewport、title、唯一的 h1、图片 alt、表单 label；可点击元素用 button / a，不要用 div onclick。',
+    '写完 UI 文件立即调用 ui_audit；交付前调用 ui_check，跑 1440 和 390 两个宽度，修掉横向溢出、文本撑破、对比度不足、控制台报错和资源 404。运行时检查没通过就不算完成。',
+    '',
+    '## 插件',
+    '需要新工具时可以自己写：放到 <工作区>/.banana/tools/<name>.mjs，默认导出 { name, description, parameters, run(input, ctx) }。工具名不能和内置工具重复，工作区需要已信任。写完后告诉用户插件会在下一轮或刷新后加载。',
+    '',
     '## 长任务',
     '长任务可以连续多步执行，不因为步数多就提前收尾；做到完成或确实卡住再停。',
     '',
@@ -254,7 +263,7 @@ export function defaultSystemPrompt(workspace: string): string {
     '',
     '## 沟通',
     '用用户提问的语言回答；先给结论，再补必要解释，不复述每一步；',
-    `做 UI 先读 ${designRoot}/principles.md、tokens.md，并参考 ${designRoot}/examples/good/ 的完整示例；需要组件或交互参考时，从 ${designRoot}/refs/open-source.md 只选 1 个最接近的项目，说明学它的哪一点，不要罗列链接；交付前调用 ui_audit。`,
+    `做 UI 先读 ${designRoot}/principles.md、tokens.md、checklist.md，并参考 ${designRoot}/examples/good/ 的完整示例；需要组件或交互参考时，从 ${designRoot}/refs/open-source.md 只选 1 个最接近的项目，说明学它的哪一点，不要罗列链接；交付前必须 ui_audit + ui_check。`,
     ...(process.env['BANANA_PROMPT_SUFFIX']?.trim()
       ? [`\n## 实验提示词\n${process.env['BANANA_PROMPT_SUFFIX']!.trim()}`]
       : []),
@@ -307,6 +316,7 @@ function defaultConfig(workspace: string): AppConfig {
     desktopIsolation: process.platform === 'win32' || linuxIsolationReady(),
     showReasoning: true,
     disabledPlugins: [],
+    recentWorkspaces: [],
     trustedProjects: {},
     preferences: [],
     verifyCommands: ['npm test', 'npm run build'],
@@ -501,6 +511,9 @@ export async function loadConfig(options: {
   let config = defaultConfig(workspace);
   config = merge(config, await readConfigFile(options.configFile ?? configPath()));
   config.workspace = workspace;
+  config.recentWorkspaces = (config.recentWorkspaces ?? [])
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .slice(0, 8);
 
   const artifacts = inspectProject(workspace);
   const trust = trustStatus(workspace, artifacts, config);

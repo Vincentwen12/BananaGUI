@@ -1,13 +1,13 @@
 import { For, Show, createSignal } from 'solid-js';
 import { Icon } from './Icon';
 import type { AppState } from '../state/app';
-import { shortPath } from '../lib/format';
 
 export function Sidebar(props: { app: AppState }) {
   const { state, t } = props.app;
   const [collapsed, setCollapsed] = createSignal<Record<string, boolean>>({});
 
   const isCollapsed = (workspace: string) => collapsed()[workspace] === true;
+  const workspaceName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
   return (
     <aside class="sidebar" aria-label={t().workspace}>
@@ -37,15 +37,6 @@ export function Sidebar(props: { app: AppState }) {
           {t().newChat}
           <span class="kbd-hint">Ctrl N</span>
         </button>
-        <button class="side-btn" type="button" onClick={() => props.app.setState({ paletteOpen: true, paletteQuery: '', paletteIndex: 0 })}>
-          <Icon name="search" />
-          {t().search}
-          <span class="kbd-hint">Ctrl K</span>
-        </button>
-        <button class="side-btn" type="button" onClick={() => props.app.openPlugins()}>
-          <Icon name="plugin" />
-          {t().plugins}
-        </button>
       </div>
 
       <div class="side-search">
@@ -65,23 +56,27 @@ export function Sidebar(props: { app: AppState }) {
       </div>
 
       <div class="session-list">
-        <div class="side-label">
-          {t().workspace} · {shortPath(state.info?.workspace ?? '', 1)}
-        </div>
+        <button class="side-label ws-switch" type="button" title={state.info?.workspace ?? ''} onClick={() => props.app.openWorkspace()}>
+          <Icon name="folder" />
+          <span class="ws-current">{workspaceName(state.info?.workspace ?? '')}</span>
+          <Icon name="chevron" class="chev" />
+        </button>
         <For each={props.app.groups()}>
           {(group) => (
             <div class="ws-group">
-              <button
-                type="button"
-                class={`ws-head${isCollapsed(group.workspace) ? ' closed' : ''}`}
-                onClick={() => setCollapsed({ ...collapsed(), [group.workspace]: !isCollapsed(group.workspace) })}
-                title={group.workspace}
-              >
-                <Icon name="chevron" />
-                <Icon name="folder" />
-                <span class="ws-name">{group.label}</span>
-                <span class="ws-count">{group.items.length}</span>
-              </button>
+              <Show when={group.workspace !== state.info?.workspace}>
+                <button
+                  type="button"
+                  class={`ws-head${isCollapsed(group.workspace) ? ' closed' : ''}`}
+                  onClick={() => setCollapsed({ ...collapsed(), [group.workspace]: !isCollapsed(group.workspace) })}
+                  title={group.workspace}
+                >
+                  <Icon name="chevron" />
+                  <Icon name="folder" />
+                  <span class="ws-name">{group.label}</span>
+                  <span class="ws-count">{group.items.length}</span>
+                </button>
+              </Show>
               <div class={`ws-body${isCollapsed(group.workspace) ? ' collapsed' : ''}`}>
                 <div class="ws-clip">
                   <For each={group.items}>
@@ -112,6 +107,10 @@ export function Sidebar(props: { app: AppState }) {
       </div>
 
       <div class="side-foot">
+        <button class="side-foot-btn" type="button" onClick={() => props.app.openPlugins()}>
+          <Icon name="plugin" />
+          {t().plugins}
+        </button>
         <button class="side-foot-btn" type="button" onClick={() => props.app.openSettings()}>
           <Icon name="settings" />
           {t().settings}

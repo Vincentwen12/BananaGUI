@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - run: npm install
+      - run: npm run typecheck
+
+      # 测试直接 import 源码 .ts，需要 Node >= 22.18 的类型剥离
+      - name: tests
+        if: matrix.node != 20
+        run: npm test
+
+      - run: npm run build
+      - run: node dist/index.js --version
+
+      # 从打出来的 tarball 全局安装，验证 npm bin shim 在三个平台都可用
+      - name: install from tarball
+        shell: bash
+        run: |
+          npm pack --pack-destination .
+          npm install -g ./*.tgz
+          banana --version
+
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 用 mock provider 跑一轮完整对话（工具调用 + 会话落盘），不需要真实 API key
+      - run: npm install
+      - run: npm test

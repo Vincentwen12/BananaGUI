@@ -3,7 +3,7 @@ import { fileTools } from './fs.ts';
 import { shellTool } from './shell.ts';
 import { todoTools } from './todo.ts';
 import { memoryTools } from './memory.ts';
-import { uiAuditTool } from './ui.ts';
+import { uiAuditTool, uiCheckTool } from './ui.ts';
 import type { PermissionMap, PermissionMode } from './types.ts';
 import { type ApprovalKind, type Tool, type ToolContext, type ToolResult, fail } from './types.ts';
 import { webSearchTool, webFetchTool } from './web.ts';
@@ -24,6 +24,7 @@ export const allTools: Tool[] = [
   ...todoTools,
   ...memoryTools,
   uiAuditTool,
+  uiCheckTool,
 ];
 
 export function toolMap(tools: Tool[]): Map<string, Tool> {

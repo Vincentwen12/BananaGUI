@@ -55,6 +55,7 @@ export function Palette(props: { app: AppState }) {
     }
     const actions: Item[] = [
       { label: t().newChat, group: '动作', icon: 'plus', hint: 'Ctrl N', run: () => void props.app.newSession() },
+      { label: t().workspace, group: '动作', icon: 'folder', hint: 'Ctrl O', run: () => props.app.openWorkspace() },
       { label: t().settings, group: '动作', icon: 'settings', hint: 'Ctrl ,', run: () => props.app.openSettings() },
       { label: t().plugins, group: '动作', icon: 'plugin', run: () => props.app.openPlugins() },
       { label: t().guide, group: '动作', icon: 'info', run: () => props.app.openGuide() },
@@ -135,6 +136,7 @@ export function Palette(props: { app: AppState }) {
       <div class="overlay" style={{ 'align-items': 'flex-start' }} onMouseDown={(event) => event.target === event.currentTarget && close()}>
         <div class="palette" role="dialog" aria-modal="true" aria-label={t().commandPalette}>
           <input
+            aria-label={t().commandPalette}
             ref={(el) => {
               input = el;
               queueMicrotask(() => {
